@@ -9,14 +9,55 @@ import { signupsOpen } from './settings.ts';
 /** Would let an admin act as another user, which nothing here needs. */
 const DISABLED = ['/admin/impersonate-user', '/admin/stop-impersonating', '/admin/list-user-sessions', '/admin/update-user'];
 
-export function createAuth(pool: Pool, config: Config) {
+/** At most one reset email per account in this time, so nobody can flood an inbox or use up the mail allowance. */
+const RESET_MAIL_PAUSE = 2 * 60_000;
+
+function resetMailer(config: Config, logError: (error: unknown, message: string) => void) {
+  const { sendMail } = config;
+  if (!sendMail) return undefined;
+  const lastSent = new Map<string, number>();
+  return async ({ user, token }: { user: { id: string; email: string }; token: string }) => {
+    if (Date.now() - (lastSent.get(user.id) ?? -Infinity) < RESET_MAIL_PAUSE) return;
+    lastSent.set(user.id, Date.now());
+    // Not awaited: a slower answer would reveal that the account exists.
+    void sendMail({
+      to: user.email,
+      subject: 'Reset your onthemap password',
+      // The part after # never reaches a server, so the token stays out of logs.
+      // No name in the text: anyone can register someone else's address under a misleading name.
+      text: `Someone asked to reset the password of your onthemap account.
+
+Choose a new password here. The link works once, for one hour:
+${config.appUrl}/#/reset/${token}
+
+If it wasn't you, ignore this email. Your password stays the same.
+`,
+    }).catch((error) => {
+      lastSent.delete(user.id);
+      logError(error, 'could not send a password reset email');
+    });
+  };
+}
+
+export function createAuth(pool: Pool, config: Config, logError: (error: unknown, message: string) => void) {
   return betterAuth({
     database: pool,
     baseURL: config.appUrl,
     basePath: '/api/auth',
     secret: config.secret,
     trustedOrigins: [config.appUrl, ...NATIVE_ORIGINS],
-    emailAndPassword: { enabled: true, minPasswordLength: 10 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      sendResetPassword: resetMailer(config, logError),
+      resetPasswordTokenExpiresIn: 60 * 60,
+      // Whoever knew the old password is signed out too.
+      revokeSessionsOnPasswordReset: true,
+      async onPasswordReset({ user }) {
+        // Links from earlier emails must not work any more either.
+        await pool.query(`DELETE FROM verification WHERE value = $1 AND identifier LIKE 'reset-password:%'`, [user.id]);
+      },
+    },
     disabledPaths: DISABLED,
     hooks: {
       before: createAuthMiddleware(async (ctx) => {

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { authenticate, call, changePassword, explain, getAccount, serverInfo, setAccount, subscribeAccount } from './api';
+import { ApiError, authenticate, call, changePassword, explain, getAccount, serverInfo, setAccount, subscribeAccount, type ServerInfo } from './api';
 import { clearDevice, listMaps } from './storage';
 import { getSyncState, subscribeSync, syncNow } from './sync';
 
@@ -17,8 +17,9 @@ export function AccountPage() {
 }
 
 function SignIn() {
-  const [info, setInfo] = useState<{ signups: boolean }>();
+  const [info, setInfo] = useState<ServerInfo>();
   const [creating, setCreating] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(getAccount()?.expired ? 'Your sign-in has expired. Sign in again to keep syncing.' : '');
 
@@ -57,6 +58,7 @@ function SignIn() {
     }
   };
 
+  if (forgot) return <ForgotPassword onBack={() => setForgot(false)} />;
   return (
     <form className="stack-form" onSubmit={submit}>
       <p className="muted">Sign in to keep your maps on all your devices and share them. Maps already on this device are added to your account.</p>
@@ -68,7 +70,7 @@ function SignIn() {
           name="password" type="password" required minLength={creating ? 10 : undefined} maxLength={128}
           autoComplete={creating ? 'new-password' : 'current-password'}
         />
-        {creating && <small className="muted">At least 10 characters. It can't be reset by email yet, so keep it safe.</small>}
+        {creating && <small className="muted">At least 10 characters.{!info?.passwordReset && " It can't be reset by email here, so keep it safe."}</small>}
       </label>
       {message && <p role="alert">{message}</p>}
       <div className="actions">
@@ -78,8 +80,87 @@ function SignIn() {
             {creating ? 'I already have an account' : 'Create an account'}
           </button>
         )}
+        {!creating && info?.passwordReset && (
+          <button type="button" onClick={() => { setForgot(true); setMessage(''); }}>Forgot password?</button>
+        )}
       </div>
     </form>
+  );
+}
+
+function ForgotPassword({ onBack }: { onBack: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get('email')).trim();
+    setBusy(true);
+    try {
+      await call('auth/request-password-reset', 'POST', { email });
+      setMessage(`If ${email} has an account, a link is on its way. It works for one hour. Check your spam folder too.`);
+    } catch (error) {
+      setMessage(explain(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="stack-form" onSubmit={submit}>
+      <p className="muted">Enter your email address to get a link for choosing a new password.</p>
+      <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
+      {message && <p role="status">{message}</p>}
+      <div className="actions">
+        <button className="primary" disabled={busy}>Send link</button>
+        <button type="button" onClick={onBack}>Back to sign in</button>
+      </div>
+    </form>
+  );
+}
+
+/** Opened from the link in the email. */
+export function ResetPassword({ token }: { token: string }) {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [message, setMessage] = useState('');
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const newPassword = String(new FormData(event.currentTarget).get('password'));
+    setBusy(true);
+    try {
+      await call('auth/reset-password', 'POST', { token, newPassword });
+      setDone(true);
+      // If this device was signed in, it finds out here that it no longer is.
+      void syncNow();
+    } catch (error) {
+      setMessage(error instanceof ApiError && error.status === 400
+        ? 'This link has expired or was already used. Ask for a new one on the sign-in page.'
+        : explain(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <main className="home narrow">
+      <header>
+        <a href="#/">All maps</a>
+        <h1>Choose a new password</h1>
+      </header>
+      {done ? (
+        <section className="stack-form">
+          <p role="status">Your password is changed. Sign in with it on all your devices.</p>
+          <p><a href="#/account">Sign in</a></p>
+        </section>
+      ) : (
+        <form className="stack-form" onSubmit={submit}>
+          <label className="field">
+            New password, at least 10 characters
+            <input name="password" type="password" required minLength={10} maxLength={128} autoComplete="new-password" />
+          </label>
+          {message && <p role="alert">{message} <a href="#/account">Go to sign in</a></p>}
+          <div className="actions"><button className="primary" disabled={busy}>Save password</button></div>
+        </form>
+      )}
+    </main>
   );
 }
 

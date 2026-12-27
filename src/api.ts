@@ -88,8 +88,14 @@ export async function call<T>(path: string, method: Method = 'GET', body?: objec
   }
 }
 
+export interface ServerInfo {
+  signups: boolean;
+  /** Whether the server can send password reset emails. Missing on older servers. */
+  passwordReset?: boolean;
+}
+
 /** Resolves to undefined where the site is hosted without a server. */
-export async function serverInfo(): Promise<{ signups: boolean } | undefined> {
+export async function serverInfo(): Promise<ServerInfo | undefined> {
   const { data } = await send('info', 'GET');
   return typeof data?.signups === 'boolean' ? data : undefined;
 }

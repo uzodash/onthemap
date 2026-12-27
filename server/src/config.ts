@@ -1,3 +1,5 @@
+import { resend, type SendMail } from './mail.ts';
+
 export interface Config {
   databaseUrl: string;
   /** Public address of the site, for example https://maps.example.org */
@@ -9,6 +11,8 @@ export interface Config {
   webDir?: string;
   /** Folder with offline packs, or undefined to offer none. */
   packsDir?: string;
+  /** Undefined when no mail service is set up. Password reset is then not offered. */
+  sendMail?: SendMail;
 }
 
 /** Where pages inside the Android and iOS apps are served from. */
@@ -22,6 +26,8 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
   };
   const secret = need('AUTH_SECRET');
   if (secret.length < 32) throw new Error('AUTH_SECRET must be at least 32 characters');
+  const { RESEND_API_KEY: mailKey, MAIL_FROM: mailFrom } = env;
+  if (!mailKey !== !mailFrom) throw new Error('Set both RESEND_API_KEY and MAIL_FROM, or neither');
   return {
     databaseUrl: need('DATABASE_URL'),
     appUrl: new URL(need('APP_URL')).origin,
@@ -29,5 +35,6 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     signups: env.SIGNUPS !== 'closed',
     webDir: env.WEB_DIR,
     packsDir: env.PACKS_DIR,
+    sendMail: mailKey && mailFrom ? resend(mailKey, mailFrom) : undefined,
   };
 }

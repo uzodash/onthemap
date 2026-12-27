@@ -9,6 +9,8 @@ const app = await buildApp({
   secret: 'development-only-secret-development',
   signups: true,
   webDir: process.env.WEB_DIR,
+  // Shows the emails here instead of sending them.
+  sendMail: async (mail) => console.log(`MAIL to ${mail.to}: ${mail.subject}\n${mail.text}`),
   packsDir: process.env.PACKS_DIR ?? '../public/packs',
 }, { logger: true });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { buildApp } from './app.ts';
+import { readConfig } from './config.ts';
+import { resend, type Mail } from './mail.ts';
 import { startTestDatabase } from './test-db.ts';
 
 let database: Awaited<ReturnType<typeof startTestDatabase>>;
@@ -10,13 +12,14 @@ const config = { appUrl: 'https://maps.test', secret: 'x'.repeat(40), signups: t
 
 before(async () => {
   database = await startTestDatabase();
-  app = await buildApp({ ...config, databaseUrl: database.url });
+  app = await buildApp({ ...config, databaseUrl: database.url, sendMail: async (mail) => { mails.push(mail); } });
 });
 after(async () => {
   await app?.close();
   await database?.stop();
 });
 
+const mails: Mail[] = [];
 let users = 0;
 const signUp = (target = app, email = `user${++users}@example.org`) => target.inject({
   method: 'POST', url: '/api/auth/sign-up/email',
@@ -132,7 +135,7 @@ test('deleting an account removes its maps', async () => {
 test('sign-ups can be closed, and a restart keeps the data', async () => {
   const closed = await buildApp({ ...config, signups: false, databaseUrl: database.url });
   try {
-    assert.deepEqual((await closed.inject({ url: '/api/info' })).json(), { signups: false });
+    assert.deepEqual((await closed.inject({ url: '/api/info' })).json(), { signups: false, passwordReset: false });
     assert.notEqual((await signUp(closed)).statusCode, 200);
   } finally {
     await closed.close();
@@ -225,7 +228,7 @@ test('an admin can close sign-ups and still add people', async () => {
   const call = as(await newAdmin());
   assert.equal((await call('PUT', '/api/admin/settings', { signups: false })).status, 204);
   try {
-    assert.deepEqual((await call('GET', '/api/info')).data, { signups: false });
+    assert.deepEqual((await call('GET', '/api/info')).data, { signups: false, passwordReset: true });
     assert.equal((await signUp()).statusCode, 403);
     const made = await call('POST', '/api/auth/admin/create-user', { email: 'guest@example.org', password: 'first password', name: 'Guest', role: 'user' });
     assert.equal(made.status, 200, JSON.stringify(made.data));
@@ -274,4 +277,84 @@ test('refuses sources that are unsafe or could not work', async () => {
   })) {
     assert.equal((await call('PUT', '/api/admin/sources/bad', body)).status, 400, why);
   }
+});
+
+const requestReset = (email: string, target = app) => target.inject({
+  method: 'POST', url: '/api/auth/request-password-reset', payload: { email },
+  headers: { origin: 'https://localhost', 'x-forwarded-for': `10.2.0.${++users}` },
+});
+const reset = (token: string, newPassword: string) => app.inject({
+  method: 'POST', url: '/api/auth/reset-password', payload: { token, newPassword },
+  headers: { origin: 'https://localhost', 'x-forwarded-for': `10.2.0.${++users}` },
+});
+const tokenIn = (mail: Mail) => /https:\/\/maps\.test\/#\/reset\/(\S+)/.exec(mail.text)![1];
+
+test('a reset link works once, and signs out every device', async () => {
+  const user = await newUser();
+  const { email } = user.res.json().user;
+  mails.length = 0;
+  await requestReset(email);
+  assert.deepEqual(mails.map((m) => m.to), [email]);
+  const token = tokenIn(mails[0]);
+  assert.equal((await reset(token, 'short')).statusCode, 400);
+  assert.equal((await reset(token, 'a brand new one')).statusCode, 200);
+  assert.equal((await reset(token, 'yet another one')).statusCode, 400);
+  assert.equal((await as(user)('POST', '/api/sync', { maps: [], deleted: [] })).status, 401);
+  assert.equal((await signIn(email, 'correct horse')).statusCode, 401);
+  assert.equal((await signIn(email, 'a brand new one')).statusCode, 200);
+});
+
+test('a reset link expires', async () => {
+  const user = await newUser();
+  mails.length = 0;
+  await requestReset(user.res.json().user.email);
+  const client = new pg.Client({ connectionString: database.url });
+  await client.connect();
+  const { rowCount } = await client.query(`UPDATE verification SET "expiresAt" = now() - interval '1 second' WHERE value = $1`, [user.res.json().user.id]);
+  await client.end();
+  assert.equal(rowCount, 1);
+  assert.equal((await reset(tokenIn(mails[0]), 'a brand new one')).statusCode, 400);
+});
+
+test('asking for a reset does not reveal accounts or flood an inbox', async () => {
+  const { email } = (await newUser()).res.json().user;
+  mails.length = 0;
+  const known = await requestReset(email);
+  const unknown = await requestReset('nobody@example.org');
+  assert.equal(known.statusCode, 200);
+  assert.equal(unknown.statusCode, 200);
+  assert.equal(known.body, unknown.body);
+  await requestReset(email);
+  assert.equal(mails.length, 1);
+});
+
+test('a failing mail service looks the same to the visitor, and can be tried again', async () => {
+  const { email } = (await newUser()).res.json().user;
+  let tries = 0;
+  const failing = await buildApp({ ...config, databaseUrl: database.url, sendMail: async () => { tries++; throw new Error('down'); } });
+  try {
+    assert.equal((await requestReset(email, failing)).statusCode, 200);
+    assert.equal((await requestReset(email, failing)).statusCode, 200);
+    assert.equal(tries, 2);
+  } finally {
+    await failing.close();
+  }
+});
+
+test('mail settings come as a pair, and mail goes to Resend', async (t) => {
+  const env = { DATABASE_URL: 'x', APP_URL: 'https://maps.test', AUTH_SECRET: 'x'.repeat(40), RESEND_API_KEY: '', MAIL_FROM: '' };
+  assert.equal(readConfig(env).sendMail, undefined);
+  assert.throws(() => readConfig({ ...env, RESEND_API_KEY: 'key' }), /MAIL_FROM/);
+  const from = 'onthemap <noreply@maps.test>';
+  assert.ok(readConfig({ ...env, RESEND_API_KEY: 'key', MAIL_FROM: from }).sendMail);
+
+  const fetched = t.mock.method(globalThis, 'fetch', async () => new Response('{"id":"1"}'));
+  const send = resend('key', from);
+  await send({ to: 'a@example.org', subject: 'Hi', text: 'Hello' });
+  const [url, init] = fetched.mock.calls[0].arguments as unknown as [string, { headers: Record<string, string>; body: string }];
+  assert.equal(url, 'https://api.resend.com/emails');
+  assert.equal(init.headers.authorization, 'Bearer key');
+  assert.deepEqual(JSON.parse(init.body), { from, to: ['a@example.org'], subject: 'Hi', text: 'Hello' });
+  fetched.mock.mockImplementation(async () => new Response('domain is not verified', { status: 403 }));
+  await assert.rejects(send({ to: 'a@example.org', subject: 'Hi', text: 'Hello' }), /403: domain is not verified/);
 });

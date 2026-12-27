@@ -1,6 +1,6 @@
 import { StrictMode, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AccountPage } from './AccountPage';
+import { AccountPage, ResetPassword } from './AccountPage';
 import { AdminPage } from './AdminPage';
 import { DEFAULT_VIEW, availablePresets, blankPreset } from './catalog';
 import { Customize } from './Customize';
@@ -33,6 +33,7 @@ function App() {
   if (page === 'new' && id) return <NewMap key={hash} presetId={id} />;
   if (page === 'admin') return <AdminPage />;
   if (page === 'account') return <AccountPage />;
+  if (page === 'reset' && id) return <ResetPassword key={id} token={id} />;
   if (page === 'shared' && id) return <SharedMap key={id} token={id} />;
   if (page === 'map' && id) {
     const recipe = getMap(id);

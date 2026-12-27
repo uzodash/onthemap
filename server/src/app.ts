@@ -22,7 +22,7 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
   pool.on('error', (error) => app.log.error(error, 'database connection lost'));
   app.addHook('onClose', () => pool.end());
 
-  const auth = createAuth(pool, config);
+  const auth = createAuth(pool, config, (error, message) => app.log.error(error, message));
   await migrate(auth, pool);
 
   await app.register(cors, {
@@ -86,7 +86,7 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
   });
 
   app.get('/api/info', async () => {
-    return { signups: await signupsOpen(pool, config) };
+    return { signups: await signupsOpen(pool, config), passwordReset: !!config.sendMail };
   });
 
   if (config.packsDir) {

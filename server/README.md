@@ -8,6 +8,7 @@ Accounts, map sync, shared links, and the website and offline packs as plain fil
 cd server
 npm install
 npm run dev       # API on port 3000 with a temporary database that is lost on exit
+                  # emails, such as password resets, are shown here instead of sent
 npm test          # runs against a real, temporary Postgres
 ```
 
@@ -35,6 +36,8 @@ To update, run `git pull` and the last command again. The database is updated on
 docker compose exec app node src/make-admin.ts you@example.org
 ```
 
+**Password reset by email (optional):** create an account at [resend.com](https://resend.com), verify a domain there, and make an API key that may only send. Put it in `RESEND_API_KEY`, and an address on that domain in `MAIL_FROM`, then run `docker compose up --detach`. Without these, the site doesn't offer a reset, and an admin can give someone a new password instead. If emails don't arrive, look in `docker compose logs app`.
+
 **Offline packs:** build them on any computer with `npm run pack <region>`, then copy the contents of `public/packs/` to `deploy/packs/`. No restart is needed.
 
 **Backups:** `docker compose exec db pg_dump -U onthemap onthemap > backup.sql`. Keep `.env` somewhere safe too.
@@ -48,7 +51,3 @@ The usual base maps and layers are built into the app, so it works without a ser
 ## How sync works
 
 Each device keeps its own maps and works without the server. A sync sends everything the device has, plus what was deleted since the last sync, and gets the account's full state back. For each map, the latest change wins. Deleted maps leave a marker so other devices delete them too.
-
-## Not there yet
-
-- Password reset by email. For now, an admin can give someone a new password.

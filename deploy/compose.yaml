@@ -25,6 +25,8 @@ services:
       APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
       SIGNUPS: ${SIGNUPS:-open}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - ./packs:/packs:ro
 
