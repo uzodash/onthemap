@@ -6,9 +6,12 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'react';
 import { findBase, findOverlay } from './catalog';
 import { blankWithOverlays, composeStyle } from './style';
+import { isCovered, listPacks } from './packs';
+import { registerProtocols } from './protocols';
 import type { MapLayer, MapView } from './types';
 
 setWorkerUrl(new URL(workerUrl, document.baseURI).href);
+registerProtocols();
 
 interface Props {
   baseId: string;
@@ -51,8 +54,16 @@ export function MapCanvas({ baseId, layers, initialView, fieldControls = false, 
     instance.on('error', (event) => {
       console.warn('Map error', event.error);
       const sourceId = (event as { sourceId?: string }).sourceId;
-      const overlay = sourceId?.startsWith('overlay-') && findOverlay(sourceId.slice('overlay-'.length));
-      setProblem(`${overlay ? overlay.name : 'Some map data'} could not be loaded.`);
+      const overlay = sourceId?.startsWith('overlay-') ? findOverlay(sourceId.slice('overlay-'.length)) : undefined;
+      const usesElevation = sourceId?.startsWith('base-') || overlay?.kind === 'hillshade';
+      const report = () =>
+        setProblem(navigator.onLine
+          ? `${overlay?.name ?? 'Some map data'} could not be loaded.`
+          : 'You are offline. Only areas you downloaded can be shown.');
+      if (!usesElevation) return report();
+      // Inside a downloaded area, only tiles beyond its edge can be missing. That needs no warning.
+      const { lng, lat } = instance.getCenter().wrap();
+      void isCovered(lng, lat).then((covered) => !covered && report());
     });
     const cleanup = onMap?.(instance);
     setMap(instance);
@@ -67,6 +78,13 @@ export function MapCanvas({ baseId, layers, initialView, fieldControls = false, 
     if (!map) return;
     let stale = false;
     setProblem(undefined);
+    const needsPack = findBase(baseId)?.kind === 'pack' ||
+      layers.some((l) => l.visible && findOverlay(l.sourceId)?.kind === 'pack-trails');
+    if (needsPack) {
+      void listPacks().then((packs) => {
+        if (!stale && packs.length === 0) setProblem('This map needs a downloaded area. Get one under Offline areas on the start page.');
+      });
+    }
     composeStyle(baseId, layers)
       .then((style) => !stale && map.setStyle(style))
       .catch((error) => {

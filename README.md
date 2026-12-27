@@ -2,7 +2,7 @@
 
 Build your own map from free sources: pick a base map, add layers, save variants, and use them on the trail.
 
-This is an early prototype. Maps are saved in the browser; there are no accounts and no offline maps yet.
+This is an early prototype. Maps are saved on the device and there are no accounts yet. Offline maps work for one test region, Zermatt.
 
 ## Run it
 
@@ -13,12 +13,44 @@ npm test         # unit tests
 npm run build    # type-check and build to dist/
 ```
 
+## Offline areas
+
+An offline area is a "pack": three [PMTiles](https://docs.protomaps.com/pmtiles/) files with the base map, elevation (zoom 0 to 13) and marked trails. The app copies a pack to device storage and reads every tile from there. Contour lines are drawn on the device from the elevation data.
+
+To build a pack, install the [pmtiles CLI](https://github.com/protomaps/go-pmtiles/releases) (or point `PMTILES` at it), then:
+
+```sh
+npm run pack zermatt     # writes public/packs/zermatt/, which git ignores
+```
+
+To add a region, create `packs/<region>.json` with its bounding box and list it in `AVAILABLE_PACKS` in `src/packs.ts`. Keep regions small: the builder downloads from free public services.
+
+In a normal browser, the page itself still needs a connection to load. The Android app has no such limit.
+
+## Android app
+
+Needs JDK 21 and the Android SDK (platform 37).
+
+```sh
+npm run pack zermatt     # the pack is bundled in the APK for now
+npm run android          # build the web app and copy it into android/
+cd android && ./gradlew assembleDebug
+```
+
+The APK ends up in `android/app/build/outputs/apk/debug/`.
+
 ## How it works
 
 A saved map is a small recipe (base map, ordered layers, start position), not map data. `src/style.ts` turns a recipe into a MapLibre style.
 
-To add a base map or layer, add an entry to `src/catalog.ts` with its attribution. Check the provider's terms first, and only set `offlineAllowed` if they permit downloading areas.
+To add a base map or layer, add an entry to `src/catalog.ts` with its attribution. Check the provider's terms first, and only set `offline` if they permit downloading areas and the packs include the data.
 
 ## Map sources
 
-OpenFreeMap, OpenTopoMap, EOX Sentinel-2 cloudless (2016), Waymarked Trails, Terrain Tiles on AWS, and Nominatim for search. These are shared free services with usage limits, so please don't bulk-download from them.
+Online: OpenFreeMap, OpenTopoMap, EOX Sentinel-2 cloudless (2016), Waymarked Trails, Terrain Tiles on AWS, and Nominatim for search. These are shared free services with usage limits, so please don't bulk-download from them.
+
+Offline packs: [Protomaps](https://protomaps.com) builds and hiking routes from the Overpass API, both © OpenStreetMap contributors (ODbL), plus Terrain Tiles on AWS. Map fonts are Noto Sans (OFL), and map icons come from Protomaps.
+
+## Licence
+
+[AGPL-3.0-or-later](LICENSE). If you run a modified version as a service, you must offer its source to your users.

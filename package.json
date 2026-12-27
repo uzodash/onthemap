@@ -7,19 +7,30 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node scripts/test.mjs"
+    "test": "node scripts/test.mjs",
+    "pack": "node scripts/build-pack.mjs",
+    "android": "npm run build && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@protomaps/basemaps": "^5.7.2",
+    "maplibre-contour": "^0.2.0",
     "maplibre-gl": "^6.23.1",
+    "pmtiles": "^4.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "geojson-vt": "^5.0.4",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
-    "vitest": "^5.1.2"
-  }
+    "vitest": "^5.1.2",
+    "vt-pbf": "^3.1.3"
+  },
+  "license": "AGPL-3.0-or-later"
 }

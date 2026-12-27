@@ -1,7 +1,9 @@
 import type { StyleSpecification } from 'maplibre-gl';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { BASE_MAPS, OVERLAYS, PRESETS, findBase, findOverlay } from './catalog';
 import { addOverlays, composeStyle } from './style';
+
+vi.stubGlobal('document', { baseURI: 'https://localhost/' });
 
 const on = (sourceId: string, opacity = 1) => ({ sourceId, opacity, visible: true });
 
@@ -33,4 +35,15 @@ it('has unique ids and presets that only use known sources', () => {
     expect(findBase(p.baseId)).toBeDefined();
     for (const l of p.layers) expect(findOverlay(l.sourceId)).toBeDefined();
   }
+});
+
+it('builds the offline trail map without any internet address', async () => {
+  const preset = PRESETS.find((p) => p.id === 'offline-trails')!;
+  const style = await composeStyle(preset.baseId, preset.layers);
+  const { glyphs, sprite, sources } = style;
+  const tiles = Object.values(sources).flatMap((s) => ('tiles' in s ? s.tiles ?? [] : []));
+  expect(tiles).toHaveLength(4);
+  expect(tiles.every((t) => /^(pack|terrain|dem-[\w-]*contour):\/\//.test(t)), tiles.join(' ')).toBe(true);
+  expect(glyphs).toBe('https://localhost/map-assets/fonts/{fontstack}/{range}.pbf');
+  expect(sprite).toBe('https://localhost/map-assets/sprites/light');
 });

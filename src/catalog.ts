@@ -6,8 +6,8 @@ interface SourceInfo {
   description: string;
   /** Colour that stands for this source in lists. */
   swatch: string;
-  /** Whether the provider's terms allow downloading areas for offline use. */
-  offlineAllowed: boolean;
+  /** Whether this source is included in downloaded areas. The provider's terms must allow it. */
+  offline: boolean;
 }
 
 interface RasterTiles {
@@ -18,27 +18,40 @@ interface RasterTiles {
 }
 
 export type BaseMap = SourceInfo &
-  (RasterTiles | { kind: 'style'; styleUrl: string } | { kind: 'relief' });
+  (RasterTiles | { kind: 'style'; styleUrl: string } | { kind: 'relief' } | { kind: 'pack' });
 
-export type Overlay = SourceInfo & (RasterTiles | { kind: 'hillshade' });
+export type Overlay = SourceInfo & (RasterTiles | { kind: 'hillshade' } | { kind: 'contours' } | { kind: 'pack-trails' });
 
 const OSM = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>';
 const WAYMARKED = `<a href="https://waymarkedtrails.org">Waymarked Trails</a> (CC BY-SA 3.0), ${OSM}`;
 
+/** Matches the detail stored in offline packs, so relief looks the same with and without a connection. */
+export const TERRAIN_MAXZOOM = 13;
+
 export const TERRAIN = {
-  tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-  maxzoom: 15,
+  tiles: ['terrain://{z}/{x}/{y}'],
+  maxzoom: TERRAIN_MAXZOOM,
   attribution:
     '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles: Mapzen and data providers</a>',
 };
 
+export const PACK_ATTRIBUTION = `<a href="https://protomaps.com">Protomaps</a>, ${OSM}`;
+
 export const BASE_MAPS: BaseMap[] = [
+  {
+    id: 'trail',
+    name: 'Trail map',
+    description: 'Works offline, only in areas you download',
+    swatch: '#8fb996',
+    offline: true,
+    kind: 'pack',
+  },
   {
     id: 'streets',
     name: 'Streets',
     description: 'Vector map with roads, places and labels',
     swatch: '#e9c46a',
-    offlineAllowed: false,
+    offline: false,
     kind: 'style',
     styleUrl: 'https://tiles.openfreemap.org/styles/liberty',
   },
@@ -47,7 +60,7 @@ export const BASE_MAPS: BaseMap[] = [
     name: 'Topographic',
     description: 'Contour lines, paths and terrain',
     swatch: '#b9cf9a',
-    offlineAllowed: false,
+    offline: false,
     kind: 'raster',
     tiles: ['a', 'b', 'c'].map((s) => `https://${s}.tile.opentopomap.org/{z}/{x}/{y}.png`),
     maxzoom: 17,
@@ -58,7 +71,7 @@ export const BASE_MAPS: BaseMap[] = [
     name: 'Satellite',
     description: 'Cloud-free imagery, about 10 m detail',
     swatch: '#35563f',
-    offlineAllowed: false,
+    offline: false,
     kind: 'raster',
     // The undated layer is the 2016 edition (CC BY 4.0). Newer years are non-commercial.
     tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
@@ -71,18 +84,34 @@ export const BASE_MAPS: BaseMap[] = [
     name: 'Relief',
     description: 'Elevation colours and shading, no labels',
     swatch: '#c99b66',
-    offlineAllowed: true,
+    offline: true,
     kind: 'relief',
   },
 ];
 
 export const OVERLAYS: Overlay[] = [
   {
+    id: 'marked-trails',
+    name: 'Marked trails',
+    description: 'Works offline, only in areas you download',
+    swatch: '#e2542f',
+    offline: true,
+    kind: 'pack-trails',
+  },
+  {
+    id: 'contours',
+    name: 'Contour lines',
+    description: 'Lines of equal height with elevations, from zoom 11',
+    swatch: '#a3703c',
+    offline: true,
+    kind: 'contours',
+  },
+  {
     id: 'hiking',
     name: 'Hiking trails',
     description: 'Marked walking routes',
     swatch: '#c8321f',
-    offlineAllowed: false,
+    offline: false,
     kind: 'raster',
     tiles: ['https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png'],
     maxzoom: 17,
@@ -93,7 +122,7 @@ export const OVERLAYS: Overlay[] = [
     name: 'Cycling routes',
     description: 'Signed cycle routes',
     swatch: '#2f6fb3',
-    offlineAllowed: false,
+    offline: false,
     kind: 'raster',
     tiles: ['https://tile.waymarkedtrails.org/cycling/{z}/{x}/{y}.png'],
     maxzoom: 17,
@@ -104,7 +133,7 @@ export const OVERLAYS: Overlay[] = [
     name: 'Mountain bike routes',
     description: 'Signed MTB routes',
     swatch: '#7a4fa3',
-    offlineAllowed: false,
+    offline: false,
     kind: 'raster',
     tiles: ['https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png'],
     maxzoom: 17,
@@ -115,7 +144,7 @@ export const OVERLAYS: Overlay[] = [
     name: 'Hillshade',
     description: 'Shadows that bring out the terrain',
     swatch: '#7c8783',
-    offlineAllowed: true,
+    offline: true,
     kind: 'hillshade',
   },
 ];
@@ -135,6 +164,12 @@ export interface Preset {
 const layer = (sourceId: string, opacity = 1): MapLayer => ({ sourceId, opacity, visible: true });
 
 export const PRESETS: Preset[] = [
+  {
+    id: 'offline-trails',
+    name: 'Offline trail map',
+    baseId: 'trail',
+    layers: [layer('marked-trails'), layer('contours', 0.6), layer('hillshade', 0.35)],
+  },
   { id: 'satellite-trails', name: 'Satellite with trails', baseId: 'satellite', layers: [layer('hiking')] },
   { id: 'relief-hiking', name: 'Relief for hiking', baseId: 'relief', layers: [layer('hiking')] },
   {

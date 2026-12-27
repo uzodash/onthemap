@@ -4,3 +4,7 @@ dist/
 .env*
 *.log
 .DS_Store
+
+# Local toolchain and generated map data
+.tools/
+public/packs/

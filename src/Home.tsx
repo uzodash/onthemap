@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BLANK_PRESET, PRESETS, findBase, findOverlay } from './catalog';
+import { Offline } from './Offline';
 import { deleteMap, listMaps } from './storage';
 import type { MapRecipe } from './types';
 
@@ -75,6 +76,8 @@ export function Home() {
           ))}
         </ul>
       </section>
+
+      <Offline />
       <p className="muted">Maps are saved in this browser only. Clearing site data removes them.</p>
     </main>
   );
