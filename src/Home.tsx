@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { SERVER, call, explain, getAccount, serverInfo, subscribeAccount } from './api';
+import { SERVER, call, explain, getAccount, serverInfo, subscribeAccount, type ServerInfo } from './api';
 import { BLANK_PRESET, availablePresets, blankPreset, findBase, findOverlay, useCatalog } from './catalog';
 import { Offline } from './Offline';
 import { deleteMap, listMaps, onMapsChange } from './storage';
@@ -43,13 +43,13 @@ export function Home() {
   const account = useSyncExternalStore(subscribeAccount, getAccount);
   useCatalog();
   const { status, shares } = useSyncExternalStore(subscribeSync, getSyncState);
-  const [hasServer, setHasServer] = useState(false);
+  const [info, setInfo] = useState<ServerInfo>();
   const [message, setMessage] = useState('');
   const signedIn = account && !account.expired;
 
   useEffect(() => onMapsChange(() => setMaps(listMaps())), []);
   useEffect(() => {
-    if (SERVER) serverInfo().then((info) => setHasServer(!!info), (error) => console.warn('No server', error));
+    if (SERVER) serverInfo().then((info) => setInfo(info), (error) => console.warn('No server', error));
   }, []);
 
   const names = new Map(maps.map((m) => [m.id, m.name]));
@@ -86,7 +86,7 @@ export function Home() {
       <header>
         <h1>onthemap</h1>
         <p>Pick a base map, add layers, and save a variant for each trip or task.</p>
-        {(account || hasServer) && (
+        {(account || info) && (
           <p>
             <a href="#/account">{signedIn ? account.name : account ? 'Sign in again to sync' : 'Sign in to sync and share'}</a>
             {signedIn && (
@@ -145,7 +145,7 @@ export function Home() {
         </ul>
       </section>
 
-      <Offline />
+      <Offline canChoose={!!info?.areas} ownAreas={!!info?.areas && !!signedIn} />
       {!signedIn && <p className="muted">Maps are saved on this device only. Clearing site data removes them.</p>}
     </main>
   );

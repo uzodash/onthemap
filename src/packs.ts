@@ -1,6 +1,7 @@
 import { FileSource, PMTiles } from 'pmtiles';
-import { packsUrl } from './api';
+import { call, packsUrl } from './api';
 import type { Box } from './coverage';
+import { mergeTrails } from './trails';
 
 export type PackPart = 'base' | 'terrain' | 'trails';
 
@@ -78,6 +79,16 @@ export async function fetchOfferedPacks(): Promise<PackInfo[]> {
   return packs.filter(isPackInfo);
 }
 
+export interface OwnArea {
+  id: string;
+  name: string;
+  status: 'waiting' | 'building' | 'ready' | 'failed';
+  pack: PackInfo | null;
+}
+
+/** Areas this account chose, while the server still has them. */
+export const fetchOwnAreas = () => call<OwnArea[]>('areas');
+
 export async function installPack(info: PackInfo, onProgress: (fraction: number) => void): Promise<void> {
   // Asks the browser not to clear the maps when space runs low. It may refuse.
   await navigator.storage.persist?.();
@@ -127,11 +138,14 @@ export async function removePack(id: string): Promise<void> {
   opened = undefined;
 }
 
-/** Reads a tile from the first downloaded pack that has it. */
+/** Base map and elevation tiles are the same in every pack. Trails stop at the pack's edge, so those are combined. */
 export async function readPackTile(part: PackPart, z: number, x: number, y: number): Promise<ArrayBuffer | undefined> {
+  const found: ArrayBuffer[] = [];
   for (const { archives } of await installed()) {
     const tile = await archives[part].getZxy(z, x, y);
-    if (tile) return tile.data;
+    if (!tile) continue;
+    if (part !== 'trails') return tile.data;
+    found.push(tile.data);
   }
-  return undefined;
+  return found.length > 1 ? mergeTrails(found) : found[0];
 }

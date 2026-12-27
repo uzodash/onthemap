@@ -2,7 +2,7 @@
 
 Build your own map from free sources: pick a base map, add layers, save variants, and use them on the trail.
 
-This is an early prototype. Maps are saved on the device. With a [server](server/README.md) you can also sign in, sync maps between devices and share them. Offline maps are described for two regions so far: Rila and Pirin, and Zermatt.
+This is an early prototype. Maps are saved on the device. With a [server](server/README.md) you can also sign in, sync maps between devices and share them. Offline maps come ready-made for two regions, Rila and Pirin, and Zermatt. With a server, people can also choose their own area on the map.
 
 ## Run it
 
@@ -20,6 +20,7 @@ An offline area is a "pack": three [PMTiles](https://docs.protomaps.com/pmtiles/
 To build a pack, install the [pmtiles CLI](https://github.com/protomaps/go-pmtiles/releases) (or point `PMTILES` at it), then:
 
 ```sh
+(cd server && npm ci)    # the builder lives there
 npm run pack zermatt     # writes public/packs/zermatt/, which git ignores
 ```
 

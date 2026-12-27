@@ -44,5 +44,7 @@ jobs:
           curl -fsSk --retry 10 --retry-all-errors https://localhost:8443/api/info
           curl -fsSk https://localhost:8443/ | grep -q onthemap
           curl -fsSk https://localhost:8443/packs/index.json
+      - name: Offline areas can be built
+        run: docker compose exec -T app sh -c 'pmtiles version && touch /areas/test && rm /areas/test'
       - if: failure()
         run: docker compose logs

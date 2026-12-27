@@ -29,6 +29,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
     volumes:
       - ./packs:/packs:ro
+      - areas:/areas
 
   # Exactly one of the next two runs, chosen by COMPOSE_PROFILES in .env.
   # Each talks to the app directly: the app trusts one proxy to say who the client is.
@@ -58,4 +59,5 @@ services:
 
 volumes:
   db:
+  areas:
   caddy:

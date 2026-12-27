@@ -1,5 +1,17 @@
+import type { MapView } from './types';
+
 /** west, south, east, north */
 export type Box = [number, number, number, number];
+
+/** Elevation tiles at zoom 13, which make up most of an offline area. The server counts the same way. */
+export function countTiles([west, south, east, north]: Box): number {
+  const x = (lon: number) => Math.floor(((lon + 180) / 360) * 2 ** 13);
+  const y = (lat: number) => Math.floor(((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * 2 ** 13);
+  return (x(east) - x(west) + 1) * (y(south) - y(north) + 1);
+}
+
+/** Fits areas of 7, 26 and 170 MB. */
+export const estimateMegabytes = (box: Box) => 5 + countTiles(box) * 0.23;
 
 type Position = [number, number];
 
@@ -33,4 +45,14 @@ export function coverageEdge(boxes: Box[]) {
     }
   }
   return { outside, border };
+}
+
+/** The view that shows all of a box in a map of this many pixels. */
+export function viewOf([west, south, east, north]: Box, width: number, height: number): MapView {
+  const y = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
+  const [top, bottom] = [y(north), y(south)];
+  // At zoom 0 the world is 512 pixels wide.
+  const zoom = Math.log2(Math.min(width / ((east - west) / 360), height / (bottom - top)) / 512);
+  const middle = (Math.atan(Math.sinh(Math.PI * (1 - (top + bottom)))) * 180) / Math.PI;
+  return { center: [(west + east) / 2, middle], zoom, bearing: 0, pitch: 0 };
 }

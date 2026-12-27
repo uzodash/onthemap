@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import pg from 'pg';
 import { buildApp } from './app.ts';
+import type { BuildArea } from './areas.ts';
 import { readConfig } from './config.ts';
 import { resend, type Mail } from './mail.ts';
 import { startTestDatabase } from './test-db.ts';
@@ -358,3 +363,95 @@ test('mail settings come as a pair, and mail goes to Resend', async (t) => {
   fetched.mock.mockImplementation(async () => new Response('domain is not verified', { status: 403 }));
   await assert.rejects(send({ to: 'a@example.org', subject: 'Hi', text: 'Hello' }), /403: domain is not verified/);
 });
+
+/** Stands in for the real builder, which needs the internet. */
+const fakeBuild: BuildArea = async (area, folder) => {
+  if (area.name === 'Broken') throw new Error('source is down');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'base.pmtiles'), 'tiles');
+  await writeFile(join(folder, 'pack.json'), JSON.stringify({ ...area, version: '2026-01-01', files: [{ name: 'base.pmtiles', size: 5 }] }));
+};
+const withAreas = async (build: BuildArea, run: (server: typeof app, dir: string, restart: () => Promise<typeof app>) => Promise<void>) => {
+  const dir = await mkdtemp(join(tmpdir(), 'onthemap-areas-'));
+  const start = (b = fakeBuild) => buildApp({ ...config, databaseUrl: database.url, areas: { dir, build: b } });
+  let server = await start(build);
+  try {
+    await run(server, dir, async () => {
+      await server.close();
+      return (server = await start());
+    });
+  } finally {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+};
+const small = [23.3, 42.1, 23.4, 42.2];
+const order = (server: typeof app, user: User, name = 'Rila', bbox = small) =>
+  server.inject({ method: 'POST', url: '/api/areas', headers: user.headers, payload: { name, bbox } });
+const areasOf = async (server: typeof app, user: User) => (await server.inject({ url: '/api/areas', headers: user.headers })).json();
+const settled = async (server: typeof app, user: User) => {
+  for (let i = 0; i < 100; i++) {
+    const areas = await areasOf(server, user);
+    if (areas.every((a: { status: string }) => ['ready', 'failed'].includes(a.status))) return areas;
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  throw new Error('areas never finished');
+};
+
+test('a chosen area is prepared for its owner only, and can be downloaded', () => withAreas(fakeBuild, async (server) => {
+  const [one, two] = [await newUser(), await newUser()];
+  assert.equal((await order(server, { ...one, headers: { authorization: '' } })).statusCode, 401);
+  assert.equal((await order(server, one)).statusCode, 201);
+  const [area] = await settled(server, one);
+  assert.equal(area.status, 'ready');
+  assert.deepEqual(area.pack.bbox, small);
+  assert.equal((await server.inject({ url: `/packs/${area.id}/base.pmtiles` })).body, 'tiles');
+  assert.deepEqual(await areasOf(server, two), []);
+}));
+
+test('refuses areas that are too big or not on the map, and too many a day', () => withAreas(fakeBuild, async (server) => {
+  const user = await newUser();
+  for (const bbox of [[-180, -85, 180, 85], [20, 40, 26, 44], [24, 42, 23, 43], [23, 42, 23.1, 95], [1, 2, 3]]) {
+    assert.equal((await order(server, user, 'Bad', bbox)).statusCode, 400, bbox.join());
+  }
+  const codes = await Promise.all(Array.from({ length: 7 }, async () => (await order(server, user)).statusCode));
+  assert.equal(codes.filter((c) => c === 201).length, 5, codes.join());
+  await settled(server, user);
+}));
+
+test('a failed area does not hold up the next one', () => withAreas(fakeBuild, async (server) => {
+  const user = await newUser();
+  await order(server, user, 'Broken');
+  await order(server, user, 'Fine');
+  assert.deepEqual((await settled(server, user)).map((a: { name: string; status: string }) => [a.name, a.status]), [['Fine', 'ready'], ['Broken', 'failed']]);
+}));
+
+test('a restart in the middle of an area starts it again', () => {
+  let started: () => void;
+  const begun = new Promise<void>((done) => { started = done; });
+  const stuck: BuildArea = (_area, _folder, signal) => new Promise((_, reject) => {
+    started();
+    signal.addEventListener('abort', () => reject(signal.reason));
+  });
+  return withAreas(stuck, async (server, _dir, restart) => {
+    const user = await newUser();
+    await order(server, user);
+    await begun;
+    assert.equal((await areasOf(server, user))[0].status, 'building');
+    assert.equal((await settled(await restart(), user))[0].status, 'ready');
+  });
+});
+
+test('old areas, and those of deleted accounts, are removed from disk', () => withAreas(fakeBuild, async (server, dir, restart) => {
+  const [old, gone, kept] = [await newUser(), await newUser(), await newUser()];
+  for (const user of [old, gone, kept]) await order(server, user);
+  const [a, b, c] = [(await settled(server, old))[0].id, (await settled(server, gone))[0].id, (await settled(server, kept))[0].id];
+  const client = new pg.Client({ connectionString: database.url });
+  await client.connect();
+  await client.query(`UPDATE areas SET created_at = now() - interval '8 days' WHERE id = $1`, [a]);
+  await client.query('DELETE FROM "user" WHERE id = $1', [gone.res.json().user.id]);
+  await client.end();
+  await order(await restart(), kept, 'Next');
+  for (let i = 0; i < 100 && existsSync(join(dir, a)); i++) await new Promise((done) => setTimeout(done, 20));
+  assert.deepEqual([a, b, c].map((id) => existsSync(join(dir, id))), [false, false, true]);
+}));

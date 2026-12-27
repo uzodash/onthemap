@@ -1,5 +1,6 @@
 // Runs the API with a temporary database: node src/dev.ts. Everything is lost when it stops.
 import { buildApp } from './app.ts';
+import { buildInProcess } from './areas.ts';
 import { startTestDatabase } from './test-db.ts';
 
 const database = await startTestDatabase();
@@ -9,6 +10,7 @@ const app = await buildApp({
   secret: 'development-only-secret-development',
   signups: true,
   webDir: process.env.WEB_DIR,
+  areas: { dir: process.env.AREAS_DIR ?? 'node_modules/.cache/areas', build: buildInProcess },
   // Shows the emails here instead of sending them.
   sendMail: async (mail) => console.log(`MAIL to ${mail.to}: ${mail.subject}\n${mail.text}`),
   packsDir: process.env.PACKS_DIR ?? '../public/packs',

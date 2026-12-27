@@ -92,6 +92,8 @@ export interface ServerInfo {
   signups: boolean;
   /** Whether the server can send password reset emails. Missing on older servers. */
   passwordReset?: boolean;
+  /** Set when people can choose their own offline areas. */
+  areas?: { maxTiles: number };
 }
 
 /** Resolves to undefined where the site is hosted without a server. */

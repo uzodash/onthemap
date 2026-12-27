@@ -40,6 +40,8 @@ docker compose exec app node src/make-admin.ts you@example.org
 
 **Offline packs:** build them on any computer with `npm run pack <region>`, then copy the contents of `public/packs/` to `deploy/packs/`. No restart is needed.
 
+**Areas people choose themselves:** signed-in people can pick an area on the map, and the server prepares it from the same free sources. It builds one area at a time, each at most about 250 MB, and five a day per account. Downloads stay on the server for 7 days, or less once all areas together pass 10 GB. Phones keep their copy. If an area fails, look in `docker compose logs app`. To build outside Docker, install the [pmtiles CLI](https://github.com/protomaps/go-pmtiles/releases) or set `PMTILES`, and set `AREAS_DIR` to a folder.
+
 **Backups:** `docker compose exec db pg_dump -U onthemap onthemap > backup.sql`. Keep `.env` somewhere safe too.
 
 **Android app for your server:** set `VITE_SERVER_URL=https://your.domain` when running `npm run android`. The app then downloads packs from the server instead of carrying them.

@@ -99,5 +99,16 @@ export async function migrate(auth: Auth, pool: Pool) {
       -- null for a built-in source that is only switched off
       source jsonb,
       created_at timestamptz NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS areas (
+      id text PRIMARY KEY,
+      user_id text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+      name text NOT NULL,
+      bbox jsonb NOT NULL,
+      -- waiting, building, ready or failed
+      status text NOT NULL DEFAULT 'waiting',
+      -- what the app needs for the download, once ready
+      pack jsonb,
+      created_at timestamptz NOT NULL DEFAULT now()
     );`);
 }

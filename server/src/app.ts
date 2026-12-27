@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { MAX_TILES, areaRoutes } from './areas.ts';
 import { createAuth, migrate } from './auth.ts';
 import { NATIVE_ORIGINS, type Config } from './config.ts';
 import { mapRoutes } from './maps.ts';
@@ -85,12 +86,15 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
     if (!(await signedIn(request)).admin) throw Object.assign(new Error('Only admins can do this'), { statusCode: 403 });
   });
 
+  if (config.areas) await areaRoutes(app, pool, resolve(config.areas.dir), config.areas.build, signedIn);
+
   app.get('/api/info', async () => {
-    return { signups: await signupsOpen(pool, config), passwordReset: !!config.sendMail };
+    return { signups: await signupsOpen(pool, config), passwordReset: !!config.sendMail, areas: config.areas ? { maxTiles: MAX_TILES } : undefined };
   });
 
-  if (config.packsDir) {
-    await app.register(fastifyStatic, { root: resolve(config.packsDir), prefix: '/packs/', decorateReply: false });
+  const packDirs = [config.packsDir, config.areas?.dir].filter((dir) => dir !== undefined).map((dir) => resolve(dir));
+  if (packDirs.length > 0) {
+    await app.register(fastifyStatic, { root: packDirs, prefix: '/packs/', decorateReply: false });
   }
   if (config.webDir) {
     await app.register(fastifyStatic, {

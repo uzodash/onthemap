@@ -1,3 +1,4 @@
+import { buildInProcess, type BuildArea } from './areas.ts';
 import { resend, type SendMail } from './mail.ts';
 
 export interface Config {
@@ -11,6 +12,8 @@ export interface Config {
   webDir?: string;
   /** Folder with offline packs, or undefined to offer none. */
   packsDir?: string;
+  /** For offline areas people choose themselves, or undefined to not offer that. */
+  areas?: { dir: string; build: BuildArea };
   /** Undefined when no mail service is set up. Password reset is then not offered. */
   sendMail?: SendMail;
 }
@@ -35,6 +38,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     signups: env.SIGNUPS !== 'closed',
     webDir: env.WEB_DIR,
     packsDir: env.PACKS_DIR,
+    areas: env.AREAS_DIR ? { dir: env.AREAS_DIR, build: buildInProcess } : undefined,
     sendMail: mailKey && mailFrom ? resend(mailKey, mailFrom) : undefined,
   };
 }

@@ -131,3 +131,16 @@ input[type='color'] { padding: 0.25rem; max-width: 6rem; }
 .secret code { font-size: 1.1rem; user-select: all; }
 .map-text-row { flex: 1 1 14rem; }
 .preview { position: relative; height: 20rem; border-radius: 6px; overflow: hidden; }
+
+/* Choose an offline area */
+.area { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.area-map { position: relative; min-height: 0; overflow: hidden; }
+.area-map .map { height: 100%; }
+.area-frame {
+  position: absolute; inset: calc(1.25rem + env(safe-area-inset-top)) 3.75rem 4.75rem; z-index: 1; pointer-events: none;
+  border: 3px solid var(--pine); border-radius: 4px; box-shadow: 0 0 0 100vmax #1b2a2459;
+}
+.area-frame.too-big { border-color: var(--blaze); }
+.area-form { display: grid; gap: 0.4rem; padding: 0.4rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.area-form .inline-form { margin: 0; }
+.area-form h1 { text-align: left; }
