@@ -1,10 +1,13 @@
 import { StrictMode, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AccountPage } from './AccountPage';
 import { BLANK_PRESET, DEFAULT_VIEW, PRESETS } from './catalog';
 import { Customize } from './Customize';
 import { Home } from './Home';
+import { SharedMap } from './SharedMap';
 import { getMap } from './storage';
 import './styles.css';
+import { startSync } from './sync';
 import type { MapRecipe } from './types';
 import { UseMap } from './UseMap';
 
@@ -27,6 +30,8 @@ function App() {
   const [, page, id, mode] = hash.split('/');
 
   if (page === 'new' && id) return <NewMap key={hash} presetId={id} />;
+  if (page === 'account') return <AccountPage />;
+  if (page === 'shared' && id) return <SharedMap key={id} token={id} />;
   if (page === 'map' && id) {
     const recipe = getMap(id);
     if (!recipe) {
@@ -45,4 +50,5 @@ function App() {
   return <Home />;
 }
 
+startSync();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

@@ -1,0 +1,90 @@
+import cors from '@fastify/cors';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyRequest } from 'fastify';
+import { resolve } from 'node:path';
+import pg from 'pg';
+import { createAuth, migrate } from './auth.ts';
+import { NATIVE_ORIGINS, type Config } from './config.ts';
+import { mapRoutes } from './maps.ts';
+
+export async function buildApp(config: Config, options: { logger?: boolean } = {}) {
+  const pool = new pg.Pool({ connectionString: config.databaseUrl });
+  const app = Fastify({
+    logger: options.logger ?? false,
+    bodyLimit: 4 * 1024 * 1024,
+    // Believe the reverse proxy directly in front of the app about who the client is, and nobody further away.
+    trustProxy: (_address: string, hop: number) => hop === 0,
+  });
+  // Without a listener, a dropped database connection would stop the server.
+  pool.on('error', (error) => app.log.error(error, 'database connection lost'));
+  app.addHook('onClose', () => pool.end());
+
+  const auth = createAuth(pool, config);
+  await migrate(auth, pool);
+
+  await app.register(cors, {
+    origin: NATIVE_ORIGINS,
+    methods: ['GET', 'POST', 'DELETE'],
+    allowedHeaders: ['content-type', 'authorization'],
+    exposedHeaders: ['set-auth-token'],
+  });
+  await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (request) => !request.url.startsWith('/api/') });
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+  });
+
+  const authHeaders = (request: FastifyRequest) => {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(request.headers)) {
+      if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
+    }
+    // Overwrites anything the client sent under this name.
+    headers.set('x-client-ip', request.ip);
+    headers.delete('content-length');
+    return headers;
+  };
+
+  app.route({
+    method: ['GET', 'POST'],
+    url: '/api/auth/*',
+    async handler(request, reply) {
+      const response = await auth.handler(new Request(new URL(request.url, config.appUrl), {
+        method: request.method,
+        headers: authHeaders(request),
+        body: request.body === undefined || request.body === null ? undefined : JSON.stringify(request.body),
+      }));
+      reply.code(response.status);
+      response.headers.forEach((value, name) => {
+        if (name !== 'set-cookie' && !name.startsWith('access-control-')) reply.header(name, value);
+      });
+      for (const cookie of response.headers.getSetCookie()) reply.header('set-cookie', cookie);
+      return reply.send(await response.text());
+    },
+  });
+
+  mapRoutes(app, pool, async (request) => {
+    const session = await auth.api.getSession({ headers: authHeaders(request) });
+    if (!session) throw Object.assign(new Error('Sign in first'), { statusCode: 401 });
+    return session.user.id;
+  });
+
+  app.get('/api/info', async () => {
+    await pool.query('SELECT 1');
+    return { signups: config.signups };
+  });
+
+  if (config.packsDir) {
+    await app.register(fastifyStatic, { root: resolve(config.packsDir), prefix: '/packs/', decorateReply: false });
+  }
+  if (config.webDir) {
+    await app.register(fastifyStatic, {
+      root: resolve(config.webDir),
+      setHeaders(reply, path) {
+        // Built files have a hash in their name, so they never change.
+        if (/[\\/]assets[\\/]/.test(path)) reply.header('cache-control', 'public, max-age=31536000, immutable');
+      },
+    });
+  }
+  return app;
+}

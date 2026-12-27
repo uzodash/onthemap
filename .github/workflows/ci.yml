@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  server:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  containers:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: deploy } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          printf 'DOMAIN=localhost\nDB_PASSWORD=%s\nAUTH_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+          mkdir -p packs && echo '[]' > packs/index.json
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Site, API and packs answer over HTTPS
+        run: |
+          curl -fsSk --retry 10 --retry-all-errors https://localhost/api/info
+          curl -fsSk https://localhost/ | grep -q onthemap
+          curl -fsSk https://localhost/packs/index.json
+      - if: failure()
+        run: docker compose logs

@@ -1,0 +1,137 @@
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { authenticate, call, explain, getAccount, serverInfo, setAccount, subscribeAccount } from './api';
+import { clearDevice, listMaps } from './storage';
+import { getSyncState, subscribeSync, syncNow } from './sync';
+
+export function AccountPage() {
+  const account = useSyncExternalStore(subscribeAccount, getAccount);
+  return (
+    <main className="home narrow">
+      <header>
+        <a href="#/">All maps</a>
+        <h1>Account</h1>
+      </header>
+      {account && !account.expired ? <SignedIn /> : <SignIn />}
+    </main>
+  );
+}
+
+function SignIn() {
+  const [info, setInfo] = useState<{ signups: boolean }>();
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(getAccount()?.expired ? 'Your sign-in has expired. Sign in again to keep syncing.' : '');
+
+  useEffect(() => {
+    serverInfo()
+      .then((i) => (i ? setInfo(i) : setMessage('Accounts are not available here.')))
+      .catch((error) => setMessage(explain(error)));
+  }, []);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? '').trim();
+    setBusy(true);
+    setMessage('');
+    try {
+      const next = await authenticate(creating ? 'sign-up' : 'sign-in', {
+        email: text('email'), password: String(form.get('password')), ...(creating && { name: text('name') }),
+      });
+      const previous = getAccount();
+      if (previous && previous.id !== next.id && listMaps().length > 0) {
+        if (!confirm(`This device still has maps from ${previous.email}. Remove them and continue as ${next.email}?`)) {
+          await call('auth/sign-out', 'POST', {}).catch(() => {});
+          return;
+        }
+        clearDevice();
+      }
+      setAccount(next);
+      void syncNow();
+      location.hash = '#/';
+    } catch (error) {
+      console.warn(error);
+      setMessage(explain(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="stack-form" onSubmit={submit}>
+      <p className="muted">Sign in to keep your maps on all your devices and share them. Maps already on this device are added to your account.</p>
+      {creating && <label className="field">Name<input name="name" required maxLength={80} autoComplete="name" /></label>}
+      <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
+      <label className="field">
+        Password
+        <input
+          name="password" type="password" required minLength={creating ? 10 : undefined} maxLength={128}
+          autoComplete={creating ? 'new-password' : 'current-password'}
+        />
+        {creating && <small className="muted">At least 10 characters. It can't be reset by email yet, so keep it safe.</small>}
+      </label>
+      {message && <p role="alert">{message}</p>}
+      <div className="actions">
+        <button className="primary" disabled={busy}>{creating ? 'Create account' : 'Sign in'}</button>
+        {(creating || info?.signups) && (
+          <button type="button" onClick={() => { setCreating(!creating); setMessage(''); }}>
+            {creating ? 'I already have an account' : 'Create an account'}
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function SignedIn() {
+  const account = getAccount()!;
+  const { status } = useSyncExternalStore(subscribeSync, getSyncState);
+  const [message, setMessage] = useState('');
+
+  const signOut = async () => {
+    const synced = await syncNow();
+    if (!synced && !confirm('Some changes may not be on the server yet and would be lost. Sign out anyway?')) return;
+    await call('auth/sign-out', 'POST', {}).catch((error) => console.warn(error));
+    // The next person to use this device should not see these maps.
+    clearDevice();
+    setAccount(undefined);
+    location.hash = '#/';
+  };
+
+  const deleteAccount = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const password = String(new FormData(event.currentTarget).get('password'));
+    if (!confirm('Delete your account and everything it has on the server? This can\'t be undone.')) return;
+    try {
+      await call('auth/delete-user', 'POST', { password });
+      setAccount(undefined);
+      location.hash = '#/';
+    } catch (error) {
+      setMessage(explain(error));
+    }
+  };
+
+  return (
+    <>
+      <section className="stack-form">
+        <p>Signed in as <strong>{account.name}</strong> ({account.email})</p>
+        <p className="muted" role="status">
+          {status === 'syncing' ? 'Syncing your maps' : status === 'failed' ? 'Not synced. Your maps are safe on this device.' : 'Your maps are synced.'}
+        </p>
+        <div className="actions">
+          <button onClick={() => void syncNow()} disabled={status === 'syncing'}>Sync now</button>
+          <button onClick={signOut}>Sign out</button>
+        </div>
+      </section>
+      <details>
+        <summary>Delete account</summary>
+        <form className="stack-form" onSubmit={deleteAccount}>
+          <p className="muted">Removes your account, synced maps and shared links from the server. Maps on this device stay.</p>
+          <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>
+          {message && <p role="alert">{message}</p>}
+          <div className="actions"><button>Delete account</button></div>
+        </form>
+      </details>
+    </>
+  );
+}

@@ -1,4 +1,5 @@
 import { FileSource, PMTiles } from 'pmtiles';
+import { packsUrl } from './api';
 import type { Box } from './coverage';
 
 export type PackPart = 'base' | 'terrain' | 'trails';
@@ -11,11 +12,6 @@ export interface PackInfo {
   version: string;
   files: { name: string; size: number }[];
 }
-
-/** Regions that can be downloaded. Each is a folder made by scripts/build-pack.mjs. */
-export const AVAILABLE_PACKS = [{ id: 'zermatt', name: 'Zermatt' }];
-
-const packUrl = (id: string, file: string) => new URL(`packs/${id}/${file}`, document.baseURI).href;
 
 export const packSize = (pack: PackInfo) => pack.files.reduce((sum, f) => sum + f.size, 0);
 
@@ -74,15 +70,15 @@ export const listPacks = async () => (await installed()).map((p) => p.info);
 export const isCovered = async (lon: number, lat: number) =>
   (await listPacks()).some(({ bbox: [w, s, e, n] }) => lon >= w && lon <= e && lat >= s && lat <= n);
 
-export async function fetchPackInfo(id: string): Promise<PackInfo> {
-  const res = await fetch(packUrl(id, 'pack.json'), { cache: 'no-cache' });
-  const info: unknown = res.ok ? await res.json().catch(() => undefined) : undefined;
-  if (!isPackInfo(info)) throw new Error(`Offline pack "${id}" is not available`);
-  return info;
+/** Areas that can be downloaded, as listed by scripts/index-packs.mjs. */
+export async function fetchOfferedPacks(): Promise<PackInfo[]> {
+  const res = await fetch(packsUrl('index.json'), { cache: 'no-cache' });
+  const packs: unknown = res.ok ? await res.json() : undefined;
+  if (!Array.isArray(packs)) throw new Error('The list of offline areas is not available');
+  return packs.filter(isPackInfo);
 }
 
-export async function installPack(id: string, onProgress: (fraction: number) => void): Promise<void> {
-  const info = await fetchPackInfo(id);
+export async function installPack(info: PackInfo, onProgress: (fraction: number) => void): Promise<void> {
   // Asks the browser not to clear the maps when space runs low. It may refuse.
   await navigator.storage.persist?.();
   const dir = await packsDir();
@@ -92,7 +88,7 @@ export async function installPack(id: string, onProgress: (fraction: number) => 
   let done = 0;
   try {
     for (const { name: fileName, size } of info.files) {
-      const res = await fetch(packUrl(id, fileName));
+      const res = await fetch(packsUrl(`${info.id}/${fileName}`));
       if (!res.ok || !res.body) throw new Error(`${fileName} returned ${res.status}`);
       const count = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
         transform(chunk, controller) {
@@ -113,7 +109,7 @@ export async function installPack(id: string, onProgress: (fraction: number) => 
     await dir.removeEntry(name, { recursive: true }).catch(() => {});
     throw error;
   }
-  await removeFolders(id, name);
+  await removeFolders(info.id, name);
   opened = undefined;
 }
 

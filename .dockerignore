@@ -1,0 +1,8 @@
+**/node_modules
+.git
+.tools
+android
+dist
+public/packs
+deploy
+**/.env*

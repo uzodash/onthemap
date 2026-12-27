@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import GeoJSONVT from 'geojson-vt';
 import vtpbf from 'vt-pbf';
+import { indexPacks } from './index-packs.mjs';
 import { routesToGeoJson, tilesInBox } from './pack-lib.mjs';
 
 const PMTILES = process.env.PMTILES ?? 'pmtiles';
@@ -105,5 +106,6 @@ async function buildTrails() {
 const [, , trailCount] = await Promise.all([buildBase(), buildTerrain(), buildTrails()]);
 const files = ['base', 'terrain', 'trails'].map((f) => ({ name: `${f}.pmtiles`, size: statSync(join(out, `${f}.pmtiles`)).size }));
 writeFileSync(join(out, 'pack.json'), JSON.stringify({ id, name, bbox, version: new Date().toISOString(), files }, null, 2));
+indexPacks();
 console.log(`${name}: ${trailCount} trail sections`);
 for (const f of files) console.log(`  ${f.name}  ${(f.size / 1e6).toFixed(1)} MB`);

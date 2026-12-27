@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { SERVER, call, explain, getAccount, serverInfo, subscribeAccount } from './api';
 import { BLANK_PRESET, PRESETS, findBase, findOverlay } from './catalog';
 import { Offline } from './Offline';
-import { deleteMap, listMaps } from './storage';
+import { deleteMap, listMaps, onMapsChange } from './storage';
+import { getSyncState, setShare, subscribeSync, syncNow } from './sync';
 import type { MapRecipe } from './types';
 
 type Recipe = Pick<MapRecipe, 'baseId' | 'layers'>;
@@ -20,14 +22,62 @@ const describe = ({ baseId, layers }: Recipe) =>
   [findBase(baseId)?.name ?? 'Unavailable base map',
     ...layers.map((l) => findOverlay(l.sourceId)?.name ?? 'Unavailable layer')].join(' + ');
 
+function ShareLink({ name, token, onStop }: { name: string; token: string; onStop: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const url = `${SERVER}/#/shared/${token}`;
+  const copy = () => navigator.clipboard.writeText(url).then(() => setCopied(true), (error) => console.warn(error));
+  return (
+    <div className="share">
+      <label className="muted" htmlFor={`share-${token}`}>Anyone with this link can see the map</label>
+      <div className="actions">
+        <input id={`share-${token}`} readOnly value={url} onFocus={(e) => e.target.select()} />
+        <button onClick={copy} aria-label={`Copy link to ${name}`}>{copied ? 'Copied' : 'Copy'}</button>
+        <button onClick={onStop} aria-label={`Stop sharing ${name}`}>Stop sharing</button>
+      </div>
+    </div>
+  );
+}
+
 export function Home() {
   const [maps, setMaps] = useState(() => listMaps());
+  const account = useSyncExternalStore(subscribeAccount, getAccount);
+  const { status, shares } = useSyncExternalStore(subscribeSync, getSyncState);
+  const [hasServer, setHasServer] = useState(false);
+  const [message, setMessage] = useState('');
+  const signedIn = account && !account.expired;
+
+  useEffect(() => onMapsChange(() => setMaps(listMaps())), []);
+  useEffect(() => {
+    if (SERVER) serverInfo().then((info) => setHasServer(!!info), (error) => console.warn('No server', error));
+  }, []);
+
   const names = new Map(maps.map((m) => [m.id, m.name]));
 
   const remove = (map: MapRecipe) => {
     if (!confirm(`Delete "${map.name}"? This can't be undone.`)) return;
     deleteMap(map.id);
-    setMaps(listMaps());
+  };
+
+  const share = async (map: MapRecipe) => {
+    setMessage('');
+    try {
+      // The server can only share what it has.
+      if (!(await syncNow())) throw new Error('Not synced');
+      const { token } = await call<{ token: string }>(`maps/${map.id}/share`, 'POST');
+      setShare(map.id, token);
+    } catch (error) {
+      setMessage(`Could not share ${map.name}. ${explain(error)}`);
+    }
+  };
+
+  const stopSharing = async (map: MapRecipe) => {
+    setMessage('');
+    try {
+      await call(`maps/${map.id}/share`, 'DELETE');
+      setShare(map.id);
+    } catch (error) {
+      setMessage(`${map.name} is still shared. ${explain(error)}`);
+    }
   };
 
   return (
@@ -35,6 +85,16 @@ export function Home() {
       <header>
         <h1>onthemap</h1>
         <p>Pick a base map, add layers, and save a variant for each trip or task.</p>
+        {(account || hasServer) && (
+          <p>
+            <a href="#/account">{signedIn ? account.name : account ? 'Sign in again to sync' : 'Sign in to sync and share'}</a>
+            {signedIn && (
+              <span className="muted">
+                {status === 'syncing' ? ' Syncing' : status === 'failed' ? ' Not synced, will try again' : ' Synced'}
+              </span>
+            )}
+          </p>
+        )}
       </header>
 
       <section aria-labelledby="maps-title">
@@ -53,12 +113,18 @@ export function Home() {
               </div>
               <div className="actions">
                 <a className="button" href={`#/map/${map.id}/edit`} aria-label={`Customize ${map.name}`}>Customize</a>
+                {signedIn && !shares[map.id] && (
+                  <button onClick={() => share(map)} aria-label={`Share ${map.name}`}>Share</button>
+                )}
                 <button onClick={() => remove(map)} aria-label={`Delete ${map.name}`}>Delete</button>
               </div>
+              {shares[map.id] && <ShareLink name={map.name} token={shares[map.id]} onStop={() => stopSharing(map)} />}
             </li>
           ))}
         </ul>
       </section>
+
+      {message && <p role="alert">{message}</p>}
 
       <section aria-labelledby="new-title">
         <h2 id="new-title">Start a new map</h2>
@@ -78,7 +144,7 @@ export function Home() {
       </section>
 
       <Offline />
-      <p className="muted">Maps are saved in this browser only. Clearing site data removes them.</p>
+      {!signedIn && <p className="muted">Maps are saved on this device only. Clearing site data removes them.</p>}
     </main>
   );
 }

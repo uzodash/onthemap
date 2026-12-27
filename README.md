@@ -2,7 +2,7 @@
 
 Build your own map from free sources: pick a base map, add layers, save variants, and use them on the trail.
 
-This is an early prototype. Maps are saved on the device and there are no accounts yet. Offline maps work for one test region, Zermatt.
+This is an early prototype. Maps are saved on the device. With a [server](server/README.md) you can also sign in, sync maps between devices and share them. Offline maps work for one test region, Zermatt.
 
 ## Run it
 
@@ -23,7 +23,7 @@ To build a pack, install the [pmtiles CLI](https://github.com/protomaps/go-pmtil
 npm run pack zermatt     # writes public/packs/zermatt/, which git ignores
 ```
 
-To add a region, create `packs/<region>.json` with its bounding box and list it in `AVAILABLE_PACKS` in `src/packs.ts`. Keep regions small: the builder downloads from free public services.
+To add a region, create `packs/<region>.json` with its bounding box and build it. Keep regions small: the builder downloads from free public services.
 
 In a normal browser, the page itself still needs a connection to load. The Android app has no such limit.
 
@@ -32,7 +32,7 @@ In a normal browser, the page itself still needs a connection to load. The Andro
 Needs JDK 21 and the Android SDK (platform 37).
 
 ```sh
-npm run pack zermatt     # the pack is bundled in the APK for now
+npm run pack zermatt     # bundled in the APK unless VITE_SERVER_URL is set
 npm run android          # build the web app and copy it into android/
 cd android && ./gradlew assembleDebug
 ```

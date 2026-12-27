@@ -25,7 +25,13 @@ function showInfoOnTap(map: MapLibreMap) {
   });
 }
 
-export function UseMap({ recipe }: { recipe: MapRecipe }) {
+interface Props {
+  recipe: MapRecipe;
+  /** For a map someone else shared: it can be copied but not customized. */
+  onSaveCopy?: () => void;
+}
+
+export function UseMap({ recipe, onSaveCopy }: Props) {
   // Toggles here are temporary; the saved map only changes in Customize.
   const [layers, setLayers] = useState(recipe.layers);
   const [showLayers, setShowLayers] = useState(false);
@@ -72,7 +78,9 @@ export function UseMap({ recipe }: { recipe: MapRecipe }) {
         <div className="use-title">
           <a href="#/">All maps</a>
           <h1>{recipe.name}</h1>
-          <a href={`#/map/${recipe.id}/edit`}>Customize</a>
+          {onSaveCopy
+            ? <button onClick={onSaveCopy}>Save a copy</button>
+            : <a href={`#/map/${recipe.id}/edit`}>Customize</a>}
         </div>
         <form onSubmit={search} role="search">
           <input

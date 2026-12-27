@@ -112,3 +112,9 @@ section > h2 + button { margin-top: 0.5rem; }
 .use-bar p { margin-top: 0.4rem; }
 .map-name-plain { font-weight: 600; }
 progress { width: 100%; accent-color: var(--pine); }
+.narrow { max-width: 28rem; }
+.stack-form { display: grid; gap: 1rem; }
+summary { cursor: pointer; min-height: 44px; padding: 0.6rem 0; }
+.share { position: relative; flex: 1 0 100%; display: grid; gap: 0.3rem; }
+.share input { flex: 1 1 14rem; min-width: 0; }
+.use-title button { min-height: 40px; padding: 0 0.6rem; }
