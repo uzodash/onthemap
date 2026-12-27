@@ -2,7 +2,7 @@
 
 Build your own map from free sources: pick a base map, add layers, save variants, and use them on the trail.
 
-This is an early prototype. Maps are saved on the device. With a [server](server/README.md) you can also sign in, sync maps between devices and share them. Offline maps work for one test region, Zermatt.
+This is an early prototype. Maps are saved on the device. With a [server](server/README.md) you can also sign in, sync maps between devices and share them. Offline maps are described for two regions so far: Rila and Pirin, and Zermatt.
 
 ## Run it
 
