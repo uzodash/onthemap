@@ -1,7 +1,8 @@
 import { StrictMode, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AccountPage } from './AccountPage';
-import { BLANK_PRESET, DEFAULT_VIEW, PRESETS } from './catalog';
+import { AdminPage } from './AdminPage';
+import { DEFAULT_VIEW, availablePresets, blankPreset } from './catalog';
 import { Customize } from './Customize';
 import { Home } from './Home';
 import { SharedMap } from './SharedMap';
@@ -18,7 +19,7 @@ const subscribe = (notify: () => void) => {
 
 function NewMap({ presetId }: { presetId: string }) {
   const [initial] = useState<MapRecipe>(() => {
-    const { name, baseId, layers } = PRESETS.find((p) => p.id === presetId) ?? BLANK_PRESET;
+    const { name, baseId, layers } = availablePresets().find((p) => p.id === presetId) ?? blankPreset();
     const now = Date.now();
     return { id: crypto.randomUUID(), name, baseId, layers, view: DEFAULT_VIEW, createdAt: now, updatedAt: now };
   });
@@ -30,6 +31,7 @@ function App() {
   const [, page, id, mode] = hash.split('/');
 
   if (page === 'new' && id) return <NewMap key={hash} presetId={id} />;
+  if (page === 'admin') return <AdminPage />;
   if (page === 'account') return <AccountPage />;
   if (page === 'shared' && id) return <SharedMap key={id} token={id} />;
   if (page === 'map' && id) {

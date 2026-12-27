@@ -118,3 +118,16 @@ summary { cursor: pointer; min-height: 44px; padding: 0.6rem 0; }
 .share { position: relative; flex: 1 0 100%; display: grid; gap: 0.3rem; }
 .share input { flex: 1 1 14rem; min-width: 0; }
 .use-title button { min-height: 40px; padding: 0 0.6rem; }
+h3 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
+select, textarea {
+  font: inherit; font-weight: 400; color: inherit; background: #fff; width: 100%;
+  border: 1px solid var(--line); border-radius: 6px; min-height: 44px; padding: 0.5rem 0.8rem;
+}
+input[type='color'] { padding: 0.25rem; max-width: 6rem; }
+.field small { font-weight: 400; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin: 0.5rem 0 1rem; }
+.inline-form .field { flex: 1 1 12rem; }
+.secret { background: #fff; border-left: 4px solid var(--pine); border-radius: 6px; padding: 0.75rem; margin: 0.75rem 0; }
+.secret code { font-size: 1.1rem; user-select: all; }
+.map-text-row { flex: 1 1 14rem; }
+.preview { position: relative; height: 20rem; border-radius: 6px; overflow: hidden; }

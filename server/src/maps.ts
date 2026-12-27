@@ -45,12 +45,12 @@ interface Row {
   share_token: string | null;
 }
 
-type GetUserId = (request: FastifyRequest) => Promise<string>;
+type SignedIn = (request: FastifyRequest) => Promise<{ id: string; admin: boolean }>;
 
-export function mapRoutes(app: FastifyInstance, pool: Pool, userId: GetUserId) {
+export function mapRoutes(app: FastifyInstance, pool: Pool, signedIn: SignedIn) {
   /** Takes a device's maps and returns everything the account has. The newest version of each map wins. */
   app.post<{ Body: SyncBody }>('/api/sync', { schema: { body: syncBody } }, async (request, reply) => {
-    const user = await userId(request);
+    const { id: user, admin } = await signedIn(request);
     // A device with a clock in the future must not win against every later change.
     const latest = Date.now();
     const changes = new Map<string, { recipe: string | null; at: number }>();
@@ -86,6 +86,7 @@ export function mapRoutes(app: FastifyInstance, pool: Pool, userId: GetUserId) {
       }
       await client.query('COMMIT');
       return {
+        admin,
         maps: rows.filter((r) => r.recipe).map((r) => r.recipe),
         deleted: rows.filter((r) => !r.recipe).map((r) => ({ id: r.id, deletedAt: Number(r.updated_at) })),
         shares: Object.fromEntries(rows.filter((r) => r.share_token).map((r) => [r.id, r.share_token])),
@@ -102,14 +103,14 @@ export function mapRoutes(app: FastifyInstance, pool: Pool, userId: GetUserId) {
     const { rows } = await pool.query<{ share_token: string }>(
       `UPDATE maps SET share_token = COALESCE(share_token, $3)
        WHERE user_id = $1 AND id = $2 AND recipe IS NOT NULL RETURNING share_token`,
-      [await userId(request), request.params.id, randomBytes(16).toString('base64url')],
+      [(await signedIn(request)).id, request.params.id, randomBytes(16).toString('base64url')],
     );
     return rows[0] ? { token: rows[0].share_token } : reply.code(404).send({ message: 'Map not found' });
   });
 
   app.delete<{ Params: { id: string } }>('/api/maps/:id/share', async (request, reply) => {
     await pool.query('UPDATE maps SET share_token = NULL WHERE user_id = $1 AND id = $2', [
-      await userId(request), request.params.id,
+      (await signedIn(request)).id, request.params.id,
     ]);
     return reply.code(204).send();
   });

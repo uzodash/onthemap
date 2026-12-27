@@ -29,11 +29,21 @@ docker compose up --build --detach
 
 To update, run `git pull` and the last command again. The database is updated on start.
 
+**First admin:** create your account on the site, then run this with its email address. After that you can manage everything on the site's admin page.
+
+```sh
+docker compose exec app node src/make-admin.ts you@example.org
+```
+
 **Offline packs:** build them on any computer with `npm run pack <region>`, then copy the contents of `public/packs/` to `deploy/packs/`. No restart is needed.
 
 **Backups:** `docker compose exec db pg_dump -U onthemap onthemap > backup.sql`. Keep `.env` somewhere safe too.
 
 **Android app for your server:** set `VITE_SERVER_URL=https://your.domain` when running `npm run android`. The app then downloads packs from the server instead of carrying them.
+
+## Map sources
+
+The usual base maps and layers are built into the app, so it works without a server. The server only stores what admins changed: sources they added, edited or switched off. Apps fetch that from `/api/catalog` and remember it for when they are offline.
 
 ## How sync works
 
@@ -41,5 +51,4 @@ Each device keeps its own maps and works without the server. A sync sends everyt
 
 ## Not there yet
 
-- Password reset, which needs an email service
-- An admin panel
+- Password reset by email. For now, an admin can give someone a new password.

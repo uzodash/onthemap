@@ -1,4 +1,5 @@
-import { call, getAccount, subscribeAccount } from './api';
+import { SERVER, call, getAccount, setAccount, subscribeAccount } from './api';
+import { updateCatalog } from './catalog';
 import { listDeleted, listMaps, mergeRemote, onLocalChange } from './storage';
 import type { MapRecipe } from './types';
 
@@ -34,14 +35,15 @@ async function run(): Promise<boolean> {
   try {
     do {
       again = false;
-      const user = getAccount()?.id;
+      const account = getAccount();
       const maps = listMaps();
       const deleted = listDeleted();
-      const remote = await call<{ maps: MapRecipe[]; deleted: { id: string; deletedAt: number }[]; shares: Record<string, string> }>(
+      const remote = await call<{ admin: boolean; maps: MapRecipe[]; deleted: { id: string; deletedAt: number }[]; shares: Record<string, string> }>(
         'sync', 'POST', { maps, deleted },
       );
       // Someone may have signed out or switched account while waiting.
-      if (getAccount()?.id !== user) break;
+      if (!account || getAccount()?.id !== account.id) break;
+      if (!!account.admin !== remote.admin) setAccount({ ...getAccount()!, admin: remote.admin });
       mergeRemote(remote, { maps, deleted });
       setState({ shares: remote.shares });
     } while (again);
@@ -63,6 +65,16 @@ export function syncNow(): Promise<boolean> {
   return running;
 }
 
+/** Asks which base maps and layers exist now. Without an answer, the last known list stays. */
+export async function refreshCatalog() {
+  if (!SERVER) return;
+  try {
+    updateCatalog(await call('catalog'));
+  } catch (error) {
+    console.warn('Could not refresh the list of sources', error);
+  }
+}
+
 export function startSync() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   onLocalChange(() => {
@@ -70,7 +82,11 @@ export function startSync() {
     timer = setTimeout(syncNow, 300);
   });
   subscribeAccount(() => { if (!getAccount()) setState({ status: 'idle', shares: {} }); });
-  addEventListener('online', () => void syncNow());
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncNow(); });
-  void syncNow();
+  const refresh = () => {
+    void syncNow();
+    void refreshCatalog();
+  };
+  addEventListener('online', refresh);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  refresh();
 }

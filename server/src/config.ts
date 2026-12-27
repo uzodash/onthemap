@@ -3,6 +3,7 @@ export interface Config {
   /** Public address of the site, for example https://maps.example.org */
   appUrl: string;
   secret: string;
+  /** Whether anyone may register, until an admin changes it in the admin panel. */
   signups: boolean;
   /** Folder with the built website, or undefined to serve only the API. */
   webDir?: string;

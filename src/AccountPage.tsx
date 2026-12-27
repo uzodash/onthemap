@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
-import { authenticate, call, explain, getAccount, serverInfo, setAccount, subscribeAccount } from './api';
+import { authenticate, call, changePassword, explain, getAccount, serverInfo, setAccount, subscribeAccount } from './api';
 import { clearDevice, listMaps } from './storage';
 import { getSyncState, subscribeSync, syncNow } from './sync';
 
@@ -83,6 +83,33 @@ function SignIn() {
   );
 }
 
+function ChangePassword() {
+  const [message, setMessage] = useState('');
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const target = event.currentTarget;
+    const form = new FormData(target);
+    try {
+      await changePassword(String(form.get('current')), String(form.get('next')));
+      target.reset();
+      setMessage('Password changed. Your other devices need to sign in again.');
+    } catch (error) {
+      setMessage(explain(error));
+    }
+  };
+  return (
+    <details>
+      <summary>Change password</summary>
+      <form className="stack-form" onSubmit={submit}>
+        <label className="field">Current password<input name="current" type="password" required autoComplete="current-password" /></label>
+        <label className="field">New password, at least 10 characters<input name="next" type="password" required minLength={10} maxLength={128} autoComplete="new-password" /></label>
+        {message && <p role="status">{message}</p>}
+        <div className="actions"><button>Change password</button></div>
+      </form>
+    </details>
+  );
+}
+
 function SignedIn() {
   const account = getAccount()!;
   const { status } = useSyncExternalStore(subscribeSync, getSyncState);
@@ -118,11 +145,13 @@ function SignedIn() {
         <p className="muted" role="status">
           {status === 'syncing' ? 'Syncing your maps' : status === 'failed' ? 'Not synced. Your maps are safe on this device.' : 'Your maps are synced.'}
         </p>
+        {account.admin && <p><a href="#/admin">Manage users and map sources</a></p>}
         <div className="actions">
           <button onClick={() => void syncNow()} disabled={status === 'syncing'}>Sync now</button>
           <button onClick={signOut}>Sign out</button>
         </div>
       </section>
+      <ChangePassword />
       <details>
         <summary>Delete account</summary>
         <form className="stack-form" onSubmit={deleteAccount}>

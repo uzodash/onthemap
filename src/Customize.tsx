@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BASE_MAPS, OVERLAYS, findBase, findOverlay } from './catalog';
+import { findBase, findOverlay, useCatalog } from './catalog';
 import { MapCanvas, readView } from './MapCanvas';
 import { clearDraft, makeVariant, readDraft, saveMap, writeDraft } from './storage';
 import type { MapLayer, MapRecipe } from './types';
@@ -18,6 +18,7 @@ export function Customize({ initial, isNew, draftId }: Props) {
   const [dirty, setDirty] = useState(restored !== undefined);
   const [message, setMessage] = useState(restored ? 'Your unsaved changes were restored.' : '');
   const viewWasSet = useRef(false);
+  const { bases, overlays } = useCatalog();
   const map = useRef<MapLibreMap>(undefined);
 
   const onMap = useCallback((instance: MapLibreMap) => {
@@ -72,7 +73,7 @@ export function Customize({ initial, isNew, draftId }: Props) {
     location.hash = isNew ? '#/' : `#/map/${initial.id}`;
   };
 
-  const available = OVERLAYS.filter((o) => !draft.layers.some((l) => l.sourceId === o.id));
+  const available = overlays.filter((o) => !draft.layers.some((l) => l.sourceId === o.id));
 
   return (
     <div className="customize">
@@ -88,7 +89,7 @@ export function Customize({ initial, isNew, draftId }: Props) {
           <fieldset>
             <legend>Base map</legend>
             {!findBase(draft.baseId) && <p className="muted">This map's base is no longer available. Pick another.</p>}
-            {BASE_MAPS.map((base) => (
+            {bases.map((base) => (
               <label key={base.id} className="choice">
                 <input
                   type="radio" name="base" checked={draft.baseId === base.id}

@@ -1,17 +1,13 @@
 import {
-  GeolocateControl, Map as MapLibreMap, NavigationControl, ScaleControl, setWorkerUrl,
+  GeolocateControl, Map as MapLibreMap, NavigationControl, ScaleControl,
 } from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'react';
-import { findBase, findOverlay } from './catalog';
+import { findBase, findOverlay, useCatalog } from './catalog';
+import './map-setup';
 import { composeStyle, composeWithoutBase, usesPacks } from './style';
 import { isCovered, listPacks } from './packs';
-import { registerProtocols } from './protocols';
 import type { MapLayer, MapView } from './types';
 
-setWorkerUrl(new URL(workerUrl, document.baseURI).href);
-registerProtocols();
 
 interface Props {
   baseId: string;
@@ -33,6 +29,7 @@ export function MapCanvas({ baseId, layers, initialView, fieldControls = false, 
   const [map, setMap] = useState<MapLibreMap>();
   const [problem, setProblem] = useState<string>();
   const startView = useRef(initialView);
+  const catalog = useCatalog();
 
   useEffect(() => {
     let instance: MapLibreMap;
@@ -95,7 +92,7 @@ export function MapCanvas({ baseId, layers, initialView, fieldControls = false, 
     return () => {
       stale = true;
     };
-  }, [map, baseId, layers]);
+  }, [map, baseId, layers, catalog]);
 
   return (
     <div className="map">

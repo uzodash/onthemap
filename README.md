@@ -43,7 +43,7 @@ The APK ends up in `android/app/build/outputs/apk/debug/`.
 
 A saved map is a small recipe (base map, ordered layers, start position), not map data. `src/style.ts` turns a recipe into a MapLibre style.
 
-To add a base map or layer, add an entry to `src/catalog.ts` with its attribution. Check the provider's terms first, and only set `offline` if they permit downloading areas and the packs include the data.
+Admins can add base maps and layers on the admin page. To build one into the app, add an entry to `src/catalog.ts` with its attribution. Check the provider's terms first, and only set `offline` if they permit downloading areas and the packs include the data.
 
 ## Map sources
 

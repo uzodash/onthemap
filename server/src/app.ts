@@ -7,6 +7,8 @@ import pg from 'pg';
 import { createAuth, migrate } from './auth.ts';
 import { NATIVE_ORIGINS, type Config } from './config.ts';
 import { mapRoutes } from './maps.ts';
+import { signupsOpen } from './settings.ts';
+import { sourceRoutes } from './sources.ts';
 
 export async function buildApp(config: Config, options: { logger?: boolean } = {}) {
   const pool = new pg.Pool({ connectionString: config.databaseUrl });
@@ -25,7 +27,7 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
 
   await app.register(cors, {
     origin: NATIVE_ORIGINS,
-    methods: ['GET', 'POST', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
     allowedHeaders: ['content-type', 'authorization'],
     exposedHeaders: ['set-auth-token'],
   });
@@ -73,15 +75,18 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
     },
   });
 
-  mapRoutes(app, pool, async (request) => {
+  const signedIn = async (request: FastifyRequest) => {
     const session = await auth.api.getSession({ headers: authHeaders(request) });
     if (!session) throw Object.assign(new Error('Sign in first'), { statusCode: 401 });
-    return session.user.id;
+    return { id: session.user.id, admin: session.user.role === 'admin' };
+  };
+  mapRoutes(app, pool, signedIn);
+  sourceRoutes(app, pool, async (request) => {
+    if (!(await signedIn(request)).admin) throw Object.assign(new Error('Only admins can do this'), { statusCode: 403 });
   });
 
   app.get('/api/info', async () => {
-    await pool.query('SELECT 1');
-    return { signups: config.signups };
+    return { signups: await signupsOpen(pool, config) };
   });
 
   if (config.packsDir) {

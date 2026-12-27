@@ -1,6 +1,6 @@
 import { layers as baseLayers, namedFlavor } from '@protomaps/basemaps';
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
-import { PACK_ATTRIBUTION, TERRAIN, findBase, findOverlay, type BaseMap } from './catalog';
+import { PACK_ATTRIBUTION, TERRAIN, findBase, findOverlay, type BaseMap, type Overlay } from './catalog';
 import { coverageEdge, type Box } from './coverage';
 import { listPacks } from './packs';
 import { contourTiles } from './protocols';
@@ -39,8 +39,13 @@ export async function loadBaseStyle(base: BaseMap | undefined): Promise<StyleSpe
   const style = emptyStyle();
   if (!base) return style;
   switch (base.kind) {
-    case 'style':
-      return fetchStyle(base.styleUrl);
+    case 'style': {
+      const remote = await fetchStyle(base.styleUrl);
+      if (!base.attribution) return remote;
+      // Added by an admin: show their credit next to whatever the style brings itself.
+      return { ...remote, sources: { ...remote.sources, credit: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: base.attribution } },
+        layers: [...remote.layers, { id: 'credit', type: 'line', source: 'credit' }] };
+    }
     case 'raster':
       style.sources.base = {
         type: 'raster',
@@ -90,14 +95,18 @@ export async function loadBaseStyle(base: BaseMap | undefined): Promise<StyleSpe
 const FONT = ['Noto Sans Regular'];
 
 /** Puts the user's layers on a base style, below its labels so names stay readable. */
-export function addOverlays(base: StyleSpecification, layers: MapLayer[]): StyleSpecification {
+export function addOverlays(
+  base: StyleSpecification,
+  layers: MapLayer[],
+  find: (id: string) => Overlay | undefined = findOverlay,
+): StyleSpecification {
   const sources = { ...base.sources };
   const added: LayerSpecification[] = [];
   const labels: LayerSpecification[] = [];
 
   // Recipes list the top layer first; styles draw the first layer at the bottom.
   for (const { sourceId, opacity, visible } of [...layers].reverse()) {
-    const overlay = findOverlay(sourceId);
+    const overlay = find(sourceId);
     if (!overlay) continue;
     const id = `overlay-${sourceId}`;
     const layout = { visibility: visible ? 'visible' : 'none' } as const;
@@ -178,7 +187,9 @@ export function addOverlays(base: StyleSpecification, layers: MapLayer[]): Style
 
   const firstLabel = base.layers.findIndex((l) => l.type === 'symbol');
   const at = firstLabel === -1 ? base.layers.length : firstLabel;
-  return { ...base, sources, layers: [...base.layers.slice(0, at), ...added, ...labels, ...base.layers.slice(at)] };
+  // A base map without labels may have no fonts, which the labels of our layers need.
+  const glyphs = base.glyphs ?? asset('fonts/{fontstack}/{range}.pbf');
+  return { ...base, glyphs, sources, layers: [...base.layers.slice(0, at), ...added, ...labels, ...base.layers.slice(at)] };
 }
 
 /** Shows where downloaded areas end, so a trail cut off there doesn't look like it stops. */

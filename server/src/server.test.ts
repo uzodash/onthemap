@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import pg from 'pg';
 import { buildApp } from './app.ts';
 import { startTestDatabase } from './test-db.ts';
 
@@ -156,4 +157,121 @@ test('sends plain HTTP visitors to HTTPS, and only to this site', async () => {
   assert.equal(res.headers.location, 'https://maps.test/api/info?a=1');
   assert.equal(new URL(String((await visit('//evil.example/')).headers.location)).host, 'maps.test');
   assert.equal((await app.inject({ url: '/api/info' })).statusCode, 200);
+});
+
+const newAdmin = async () => {
+  const user = await newUser();
+  const client = new pg.Client({ connectionString: database.url });
+  await client.connect();
+  await client.query(`UPDATE "user" SET role = 'admin' WHERE id = $1`, [user.res.json().user.id]);
+  await client.end();
+  return user;
+};
+const as = (user: User) => async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: object) => {
+  const res = await app.inject({ method, url, payload, headers: { ...user.headers, origin: 'https://localhost' } });
+  return { status: res.statusCode, data: res.body.startsWith('{') ? res.json() : undefined };
+};
+const signIn = (email: string, password: string) => app.inject({
+  method: 'POST', url: '/api/auth/sign-in/email', payload: { email, password },
+  headers: { origin: 'https://localhost', 'x-forwarded-for': `10.1.0.${++users}` },
+});
+const raster = {
+  type: 'raster', name: 'Test tiles', description: '', swatch: '#aabbcc', credit: 'Someone', creditUrl: 'https://example.org',
+  tiles: ['https://example.org/{z}/{x}/{y}.png'], maxzoom: 17,
+};
+
+test('normal users cannot use anything meant for admins', async () => {
+  const [user, victim] = [await newUser(), await newUser()];
+  const call = as(user);
+  const userId = victim.res.json().user.id;
+  assert.equal((await sync(user)).admin, false);
+  for (const [method, url, payload] of [
+    ['GET', '/api/admin/sources'],
+    ['PUT', '/api/admin/sources/x', { role: 'base', enabled: true, source: raster }],
+    ['DELETE', '/api/admin/sources/x'],
+    ['PUT', '/api/admin/settings', { signups: false }],
+    ['GET', '/api/auth/admin/list-users'],
+    ['POST', '/api/auth/admin/set-role', { userId: user.res.json().user.id, role: 'admin' }],
+    ['POST', '/api/auth/admin/set-user-password', { userId, newPassword: 'taken over 1' }],
+    ['POST', '/api/auth/admin/remove-user', { userId }],
+    ['POST', '/api/auth/update-user', { role: 'admin' }],
+  ] as const) {
+    const { status } = await call(method, url, payload);
+    assert.ok(status === 403 || (url.endsWith('/update-user') && status === 400), `${url} returned ${status}`);
+  }
+  assert.equal((await app.inject({ url: '/api/admin/sources' })).statusCode, 401);
+  const res = await signUp(app, 'sneaky@example.org');
+  assert.notEqual(res.json().user.role, 'admin');
+});
+
+test('nobody can register as an admin', async () => {
+  users++;
+  const res = await app.inject({
+    method: 'POST', url: '/api/auth/sign-up/email', headers: { origin: 'https://localhost', 'x-forwarded-for': '10.2.0.1' },
+    payload: { email: 'role@example.org', password: 'correct horse', name: 'Test', role: 'admin' },
+  });
+  assert.ok(res.statusCode === 400 || res.json().user.role !== 'admin', res.body);
+});
+
+test('an admin cannot act as another user or see their sessions', async () => {
+  const [call, user] = [as(await newAdmin()), await newUser()];
+  const userId = user.res.json().user.id;
+  for (const path of ['impersonate-user', 'list-user-sessions', 'update-user']) {
+    assert.equal((await call('POST', `/api/auth/admin/${path}`, { userId, data: {} })).status, 404, path);
+  }
+});
+
+test('an admin can close sign-ups and still add people', async () => {
+  const call = as(await newAdmin());
+  assert.equal((await call('PUT', '/api/admin/settings', { signups: false })).status, 204);
+  try {
+    assert.deepEqual((await call('GET', '/api/info')).data, { signups: false });
+    assert.equal((await signUp()).statusCode, 403);
+    const made = await call('POST', '/api/auth/admin/create-user', { email: 'guest@example.org', password: 'first password', name: 'Guest', role: 'user' });
+    assert.equal(made.status, 200, JSON.stringify(made.data));
+    assert.equal((await signIn('guest@example.org', 'first password')).statusCode, 200);
+  } finally {
+    await call('PUT', '/api/admin/settings', { signups: true });
+  }
+});
+
+test('blocking signs a user out until unblocked, and an admin can set a new password', async () => {
+  const [call, user] = [as(await newAdmin()), await newUser()];
+  const { id: userId, email } = user.res.json().user;
+  assert.equal((await call('POST', '/api/auth/admin/ban-user', { userId })).status, 200);
+  assert.equal((await as(user)('POST', '/api/sync', { maps: [], deleted: [] })).status, 401);
+  const refused = await signIn(email, 'correct horse');
+  assert.equal(refused.statusCode, 403);
+  assert.match(refused.json().message, /blocked/);
+  await call('POST', '/api/auth/admin/unban-user', { userId });
+  assert.equal((await call('POST', '/api/auth/admin/set-user-password', { userId, newPassword: 'a new password' })).status, 200);
+  assert.equal((await signIn(email, 'correct horse')).statusCode, 401);
+  assert.equal((await signIn(email, 'a new password')).statusCode, 200);
+});
+
+test('sources reach everyone, and switched-off ones keep their details private', async () => {
+  const call = as(await newAdmin());
+  await call('PUT', '/api/admin/sources/mine', { role: 'base', enabled: true, source: raster });
+  await call('PUT', '/api/admin/sources/hidden', { role: 'overlay', enabled: false, source: { ...raster, name: 'Secret' } });
+  await call('PUT', '/api/admin/sources/topo', { role: 'base', enabled: false, source: null });
+  const { body } = await app.inject({ url: '/api/catalog' });
+  assert.deepEqual(JSON.parse(body), { sources: [{ id: 'mine', role: 'base', source: raster }], disabled: ['hidden', 'topo'] });
+  assert.equal((await call('GET', '/api/admin/sources')).data.sources[1].source.name, 'Secret');
+  for (const id of ['mine', 'hidden', 'topo']) await call('DELETE', `/api/admin/sources/${id}`);
+  assert.deepEqual((await call('GET', '/api/catalog')).data, { sources: [], disabled: [] });
+});
+
+test('refuses sources that are unsafe or could not work', async () => {
+  const call = as(await newAdmin());
+  const { tiles: _tiles, ...noTiles } = raster;
+  for (const [why, body] of Object.entries({
+    'plain http': { role: 'base', enabled: true, source: { ...raster, tiles: ['http://example.org/{z}/{x}/{y}.png'] } },
+    'no {z}': { role: 'base', enabled: true, source: { ...raster, tiles: ['https://example.org/{x}/{y}.png'] } },
+    'no tiles': { role: 'base', enabled: true, source: noTiles },
+    'script link': { role: 'base', enabled: true, source: { ...raster, creditUrl: 'javascript:alert(1)' } },
+    'style as a layer': { role: 'overlay', enabled: true, source: { ...noTiles, type: 'style', styleUrl: 'https://example.org/s.json' } },
+    'on without details': { role: 'base', enabled: true, source: null },
+  })) {
+    assert.equal((await call('PUT', '/api/admin/sources/bad', body)).status, 400, why);
+  }
 });

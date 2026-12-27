@@ -14,4 +14,6 @@ const app = await buildApp({
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => void app.close().then(database.stop).then(() => process.exit(0)));
 }
+// For src/make-admin.ts and database tools.
+console.log(`DATABASE_URL=${database.url}`);
 await app.listen({ host: '127.0.0.1', port: Number(process.env.PORT ?? 3000) });

@@ -1,5 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 
+type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
 const native = Capacitor.isNativePlatform();
 
 /** Set when the app is built for a server. The website instead uses the server it was loaded from. */
@@ -16,6 +18,8 @@ export interface Account {
   id: string;
   name: string;
   email: string;
+  /** What the server said at the last sync. It checks again on every request. */
+  admin?: boolean;
   /** Only in the apps. The website uses a cookie that scripts can't read. */
   token?: string;
   /** The server no longer accepts this sign-in. */
@@ -58,7 +62,7 @@ export function subscribeAccount(notify: () => void) {
   return () => void listeners.delete(notify);
 }
 
-async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: object) {
+async function send(path: string, method: Method, body?: object) {
   if (!SERVER) throw new ApiError(0, 'This app has no server');
   const headers: Record<string, string> = {};
   if (body) headers['content-type'] = 'application/json';
@@ -73,7 +77,7 @@ async function send(path: string, method: 'GET' | 'POST' | 'DELETE', body?: obje
   return { data, res };
 }
 
-export async function call<T>(path: string, method: 'GET' | 'POST' | 'DELETE' = 'GET', body?: object): Promise<T> {
+export async function call<T>(path: string, method: Method = 'GET', body?: object): Promise<T> {
   try {
     return (await send(path, method, body)).data as T;
   } catch (error) {
@@ -94,6 +98,14 @@ export async function authenticate(kind: 'sign-in' | 'sign-up', form: { email: s
   const { data, res } = await send(`auth/${kind}/email`, 'POST', form);
   const { id, name, email } = data.user;
   return { id, name, email, ...(native && { token: res.headers.get('set-auth-token') ?? undefined }) } as Account;
+}
+
+/** Also signs out every other device. */
+export async function changePassword(currentPassword: string, newPassword: string) {
+  const { res } = await send('auth/change-password', 'POST', { currentPassword, newPassword, revokeOtherSessions: true });
+  // The old token stopped working together with the other devices.
+  const token = res.headers.get('set-auth-token');
+  if (native && token && account) setAccount({ ...account, token });
 }
 
 /** Words for the user, whatever went wrong. */

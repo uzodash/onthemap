@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SERVER, call, explain, getAccount, serverInfo, subscribeAccount } from './api';
-import { BLANK_PRESET, PRESETS, findBase, findOverlay } from './catalog';
+import { BLANK_PRESET, availablePresets, blankPreset, findBase, findOverlay, useCatalog } from './catalog';
 import { Offline } from './Offline';
 import { deleteMap, listMaps, onMapsChange } from './storage';
 import { getSyncState, setShare, subscribeSync, syncNow } from './sync';
@@ -41,6 +41,7 @@ function ShareLink({ name, token, onStop }: { name: string; token: string; onSto
 export function Home() {
   const [maps, setMaps] = useState(() => listMaps());
   const account = useSyncExternalStore(subscribeAccount, getAccount);
+  useCatalog();
   const { status, shares } = useSyncExternalStore(subscribeSync, getSyncState);
   const [hasServer, setHasServer] = useState(false);
   const [message, setMessage] = useState('');
@@ -93,6 +94,7 @@ export function Home() {
                 {status === 'syncing' ? ' Syncing' : status === 'failed' ? ' Not synced, will try again' : ' Synced'}
               </span>
             )}
+            {signedIn && account.admin && <> · <a href="#/admin">Admin</a></>}
           </p>
         )}
       </header>
@@ -129,12 +131,12 @@ export function Home() {
       <section aria-labelledby="new-title">
         <h2 id="new-title">Start a new map</h2>
         <ul className="map-list">
-          {[...PRESETS, BLANK_PRESET].map((preset) => (
+          {[...availablePresets(), blankPreset()].map((preset) => (
             <li key={preset.id}>
               <Stack {...preset} />
               <div className="map-text">
                 <a className="map-name" href={`#/new/${preset.id}`}>
-                  {preset === BLANK_PRESET ? 'Start with just a base map' : preset.name}
+                  {preset.id === BLANK_PRESET.id ? 'Start with just a base map' : preset.name}
                 </a>
                 <span className="muted">{describe(preset)}</span>
               </div>

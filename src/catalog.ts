@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import type { MapLayer, MapView } from './types';
 
 interface SourceInfo {
@@ -18,7 +19,7 @@ interface RasterTiles {
 }
 
 export type BaseMap = SourceInfo &
-  (RasterTiles | { kind: 'style'; styleUrl: string } | { kind: 'relief' } | { kind: 'pack' });
+  (RasterTiles | { kind: 'style'; styleUrl: string; attribution?: string } | { kind: 'relief' } | { kind: 'pack' });
 
 export type Overlay = SourceInfo & (RasterTiles | { kind: 'hillshade' } | { kind: 'contours' } | { kind: 'pack-trails' });
 
@@ -37,6 +38,7 @@ export const TERRAIN = {
 
 export const PACK_ATTRIBUTION = `<a href="https://protomaps.com">Protomaps</a>, ${OSM}`;
 
+/** Built into the app, so they are there without a server. Admins can switch them off or change them. */
 export const BASE_MAPS: BaseMap[] = [
   {
     id: 'trail',
@@ -149,8 +151,108 @@ export const OVERLAYS: Overlay[] = [
   },
 ];
 
-export const findBase = (id: string) => BASE_MAPS.find((b) => b.id === id);
-export const findOverlay = (id: string) => OVERLAYS.find((o) => o.id === id);
+/** A source as an admin describes it. See server/src/sources.ts for the rules. */
+export interface SourceDetails {
+  type: 'raster' | 'style';
+  name: string;
+  description: string;
+  swatch: string;
+  credit: string;
+  creditUrl: string;
+  tiles?: string[];
+  maxzoom?: number;
+  styleUrl?: string;
+}
+
+export type SourceRole = 'base' | 'overlay';
+
+export interface RemoteCatalog {
+  sources: { id: string; role: SourceRole; source: SourceDetails }[];
+  /** Ids of sources that are switched off. */
+  disabled: string[];
+}
+
+interface Catalog {
+  bases: BaseMap[];
+  overlays: Overlay[];
+}
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** The credit is shown as HTML on the map, so what an admin typed must not become markup. */
+const creditHtml = ({ credit, creditUrl }: SourceDetails) =>
+  /^https:\/\//.test(creditUrl) ? `<a href="${escapeHtml(creditUrl)}">${escapeHtml(credit)}</a>` : escapeHtml(credit);
+
+export function fromDetails(id: string, details: SourceDetails): (SourceInfo & RasterTiles) | BaseMap {
+  const { type, name, description, swatch } = details;
+  const info = { id, name, description, swatch, offline: false };
+  return type === 'style'
+    ? { ...info, kind: 'style', styleUrl: details.styleUrl ?? '', attribution: creditHtml(details) }
+    : { ...info, kind: 'raster', tiles: details.tiles ?? [], maxzoom: details.maxzoom ?? 18, attribution: creditHtml(details) };
+}
+
+export function mergeCatalog({ sources, disabled }: RemoteCatalog): Catalog {
+  const merge = <T extends SourceInfo>(builtIn: T[], role: SourceRole): T[] => {
+    const remote = new Map(sources.filter((s) => s.role === role).map((s) => [s.id, fromDetails(s.id, s.source) as SourceInfo as T]));
+    const known = new Set(builtIn.map((b) => b.id));
+    return [
+      ...builtIn.map((b) => remote.get(b.id) ?? b),
+      ...[...remote.values()].filter((r) => !known.has(r.id)),
+    ].filter((s) => !disabled.includes(s.id));
+  };
+  return { bases: merge(BASE_MAPS, 'base'), overlays: merge(OVERLAYS, 'overlay') };
+}
+
+const CATALOG_KEY = 'onthemap.catalog.v1';
+const listeners = new Set<() => void>();
+
+const isRemoteCatalog = (v: unknown): v is RemoteCatalog => {
+  const c = v as RemoteCatalog | null;
+  return Array.isArray(c?.sources) && Array.isArray(c.disabled) &&
+    c.sources.every((s) => typeof s?.id === 'string' && typeof s.source?.name === 'string');
+};
+
+/** The last list from the server, so added sources are still known without a connection. */
+function readSaved(): RemoteCatalog {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CATALOG_KEY) ?? 'null');
+    if (isRemoteCatalog(saved)) return saved;
+  } catch {
+    // Unreadable or no storage: the built-in sources are enough to start with.
+  }
+  return { sources: [], disabled: [] };
+}
+
+let remoteText = '';
+let current: Catalog;
+function use(remote: RemoteCatalog) {
+  remoteText = JSON.stringify(remote);
+  current = mergeCatalog(remote);
+}
+use(readSaved());
+
+export function updateCatalog(remote: unknown) {
+  // Maps redraw when the catalog changes, so an identical answer must change nothing.
+  if (!isRemoteCatalog(remote) || JSON.stringify(remote) === remoteText) return;
+  use(remote);
+  try {
+    localStorage.setItem(CATALOG_KEY, remoteText);
+  } catch (error) {
+    console.warn('Could not keep the list of sources', error);
+  }
+  listeners.forEach((notify) => notify());
+}
+
+const subscribe = (notify: () => void) => {
+  listeners.add(notify);
+  return () => void listeners.delete(notify);
+};
+export const getCatalog = () => current;
+export const useCatalog = () => useSyncExternalStore(subscribe, getCatalog);
+
+export const findBase = (id: string) => current.bases.find((b) => b.id === id);
+export const findOverlay = (id: string) => current.overlays.find((o) => o.id === id);
 
 export const DEFAULT_VIEW: MapView = { center: [7.75, 46.02], zoom: 10, bearing: 0, pitch: 0 };
 
@@ -181,3 +283,12 @@ export const PRESETS: Preset[] = [
 ];
 
 export const BLANK_PRESET: Preset = { id: 'blank', name: 'My map', baseId: 'topo', layers: [] };
+
+/** Starting points whose sources are all switched on. */
+export const availablePresets = () =>
+  PRESETS.filter((p) => findBase(p.baseId) && p.layers.every((l) => findOverlay(l.sourceId)));
+
+export const blankPreset = (): Preset => ({
+  ...BLANK_PRESET,
+  baseId: findBase(BLANK_PRESET.baseId)?.id ?? current.bases[0]?.id ?? BLANK_PRESET.baseId,
+});

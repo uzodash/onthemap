@@ -1,6 +1,6 @@
 import { Popup, type Map as MapLibreMap } from 'maplibre-gl';
 import { useCallback, useRef, useState, type FormEvent } from 'react';
-import { findOverlay } from './catalog';
+import { findOverlay, useCatalog } from './catalog';
 import { MapCanvas } from './MapCanvas';
 import type { MapRecipe } from './types';
 
@@ -34,6 +34,7 @@ interface Props {
 export function UseMap({ recipe, onSaveCopy }: Props) {
   // Toggles here are temporary; the saved map only changes in Customize.
   const [layers, setLayers] = useState(recipe.layers);
+  useCatalog();
   const [showLayers, setShowLayers] = useState(false);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
