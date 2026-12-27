@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'react';
 import { findBase, findOverlay } from './catalog';
-import { blankWithOverlays, composeStyle } from './style';
+import { composeStyle, composeWithoutBase, usesPacks } from './style';
 import { isCovered, listPacks } from './packs';
 import { registerProtocols } from './protocols';
 import type { MapLayer, MapView } from './types';
@@ -78,19 +78,18 @@ export function MapCanvas({ baseId, layers, initialView, fieldControls = false, 
     if (!map) return;
     let stale = false;
     setProblem(undefined);
-    const needsPack = findBase(baseId)?.kind === 'pack' ||
-      layers.some((l) => l.visible && findOverlay(l.sourceId)?.kind === 'pack-trails');
-    if (needsPack) {
+    if (usesPacks(baseId, layers)) {
       void listPacks().then((packs) => {
         if (!stale && packs.length === 0) setProblem('This map needs a downloaded area. Get one under Offline areas on the start page.');
       });
     }
     composeStyle(baseId, layers)
       .then((style) => !stale && map.setStyle(style))
-      .catch((error) => {
-        if (stale) return;
+      .catch(async (error) => {
         console.warn(error);
-        map.setStyle(blankWithOverlays(layers));
+        const style = await composeWithoutBase(baseId, layers);
+        if (stale) return;
+        map.setStyle(style);
         setProblem(`${findBase(baseId)?.name ?? 'The base map'} could not be loaded. Check your connection.`);
       });
     return () => {

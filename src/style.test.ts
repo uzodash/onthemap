@@ -1,7 +1,7 @@
 import type { StyleSpecification } from 'maplibre-gl';
 import { expect, it, vi } from 'vitest';
 import { BASE_MAPS, OVERLAYS, PRESETS, findBase, findOverlay } from './catalog';
-import { addOverlays, composeStyle } from './style';
+import { addCoverageEdge, addOverlays, composeStyle } from './style';
 
 vi.stubGlobal('document', { baseURI: 'https://localhost/' });
 
@@ -46,4 +46,17 @@ it('builds the offline trail map without any internet address', async () => {
   expect(tiles.every((t) => /^(pack|terrain|dem-[\w-]*contour):\/\//.test(t)), tiles.join(' ')).toBe(true);
   expect(glyphs).toBe('https://localhost/map-assets/fonts/{fontstack}/{range}.pbf');
   expect(sprite).toBe('https://localhost/map-assets/sprites/light');
+});
+
+it('shades outside downloaded areas above the trails but below place names', () => {
+  const base: StyleSpecification = {
+    version: 8,
+    sources: {},
+    layers: [{ id: 'land', type: 'background' }, { id: 'names', type: 'symbol', source: 'x' }],
+  };
+  const ids = (s: StyleSpecification) => s.layers.map((l) => l.id);
+  expect(ids(addCoverageEdge(addOverlays(base, [on('hiking')]), [[7, 45, 8, 46]]))).toEqual([
+    'land', 'overlay-hiking', 'coverage-outside', 'names', 'coverage-border', 'coverage-label',
+  ]);
+  expect(addCoverageEdge(base, [])).toBe(base);
 });

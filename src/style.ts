@@ -1,6 +1,8 @@
 import { layers as baseLayers, namedFlavor } from '@protomaps/basemaps';
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { PACK_ATTRIBUTION, TERRAIN, findBase, findOverlay, type BaseMap } from './catalog';
+import { coverageEdge, type Box } from './coverage';
+import { listPacks } from './packs';
 import { contourTiles } from './protocols';
 import type { MapLayer } from './types';
 
@@ -179,8 +181,61 @@ export function addOverlays(base: StyleSpecification, layers: MapLayer[]): Style
   return { ...base, sources, layers: [...base.layers.slice(0, at), ...added, ...labels, ...base.layers.slice(at)] };
 }
 
-export async function composeStyle(baseId: string, layers: MapLayer[]): Promise<StyleSpecification> {
-  return addOverlays(await loadBaseStyle(findBase(baseId)), layers);
+/** Shows where downloaded areas end, so a trail cut off there doesn't look like it stops. */
+export function addCoverageEdge(style: StyleSpecification, boxes: Box[]): StyleSpecification {
+  if (boxes.length === 0) return style;
+  const { outside, border } = coverageEdge(boxes);
+  const shade: LayerSpecification = {
+    id: 'coverage-outside', type: 'fill', source: 'coverage-outside',
+    // Antialiasing would draw faint seams between the pieces.
+    paint: { 'fill-color': '#4a5751', 'fill-opacity': 0.4, 'fill-antialias': false },
+  };
+  const firstLabel = style.layers.findIndex((l) => l.type === 'symbol');
+  const at = firstLabel === -1 ? style.layers.length : firstLabel;
+  return {
+    ...style,
+    glyphs: style.glyphs ?? asset('fonts/{fontstack}/{range}.pbf'),
+    sources: {
+      ...style.sources,
+      'coverage-outside': {
+        type: 'geojson',
+        data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: outside } },
+      },
+      'coverage-border': {
+        type: 'geojson',
+        data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: border } },
+      },
+    },
+    layers: [
+      ...style.layers.slice(0, at), shade, ...style.layers.slice(at),
+      {
+        id: 'coverage-border', type: 'line', source: 'coverage-border',
+        paint: { 'line-color': '#1b2a24', 'line-width': 2, 'line-dasharray': [3, 2] },
+      },
+      {
+        id: 'coverage-label', type: 'symbol', source: 'coverage-border', minzoom: 9,
+        layout: {
+          'symbol-placement': 'line', 'symbol-spacing': 300, 'text-field': 'Edge of downloaded area',
+          'text-font': FONT, 'text-size': 12, 'text-offset': [0, -0.9],
+        },
+        paint: { 'text-color': '#1b2a24', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+      },
+    ],
+  };
 }
 
-export const blankWithOverlays = (layers: MapLayer[]) => addOverlays(emptyStyle(), layers);
+/** Whether any part of the map exists only inside downloaded areas. */
+export const usesPacks = (baseId: string, layers: MapLayer[]) =>
+  findBase(baseId)?.kind === 'pack' ||
+  layers.some((l) => l.visible && findOverlay(l.sourceId)?.kind === 'pack-trails');
+
+async function finish(base: StyleSpecification, baseId: string, layers: MapLayer[]) {
+  const style = addOverlays(base, layers);
+  return usesPacks(baseId, layers) ? addCoverageEdge(style, (await listPacks()).map((p) => p.bbox)) : style;
+}
+
+export const composeStyle = async (baseId: string, layers: MapLayer[]) =>
+  finish(await loadBaseStyle(findBase(baseId)), baseId, layers);
+
+/** For when the base map can't be loaded: the layers may still work. */
+export const composeWithoutBase = (baseId: string, layers: MapLayer[]) => finish(emptyStyle(), baseId, layers);

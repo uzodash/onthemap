@@ -1,12 +1,12 @@
 import { FileSource, PMTiles } from 'pmtiles';
+import type { Box } from './coverage';
 
 export type PackPart = 'base' | 'terrain' | 'trails';
 
 export interface PackInfo {
   id: string;
   name: string;
-  /** west, south, east, north */
-  bbox: [number, number, number, number];
+  bbox: Box;
   /** When the pack was built. */
   version: string;
   files: { name: string; size: number }[];
