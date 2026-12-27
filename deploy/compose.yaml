@@ -28,8 +28,20 @@ services:
     volumes:
       - ./packs:/packs:ro
 
+  # Exactly one of the next two runs, chosen by COMPOSE_PROFILES in .env.
+  # Each talks to the app directly: the app trusts one proxy to say who the client is.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on: [app]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
   caddy:
     image: caddy:2-alpine
+    profiles: [caddy]
     restart: unless-stopped
     depends_on: [app]
     environment:

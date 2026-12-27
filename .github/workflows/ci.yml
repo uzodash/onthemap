@@ -36,7 +36,7 @@ jobs:
       - uses: actions/checkout@v4
       # Port 443 is already in use on GitHub's machines.
       - run: |
-          printf 'DOMAIN=localhost\nDB_PASSWORD=%s\nAUTH_SECRET=%s\nHTTP_PORT=8080\nHTTPS_PORT=8443\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+          printf 'COMPOSE_PROFILES=caddy\nDOMAIN=localhost\nDB_PASSWORD=%s\nAUTH_SECRET=%s\nHTTP_PORT=8080\nHTTPS_PORT=8443\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
           mkdir -p packs && echo '[]' > packs/index.json
       - run: docker compose up --build --detach --wait --wait-timeout 180
       - name: Site, API and packs answer over HTTPS

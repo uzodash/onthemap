@@ -15,7 +15,10 @@ In another terminal, run `npm run dev` in the repository root. It passes `/api` 
 
 ## Install
 
-You need a Linux machine with Docker, and a domain name that points to it. HTTPS is not optional: browsers only allow GPS, offline storage and the sign-in cookie on secure sites. Caddy gets the certificate by itself if ports 80 and 443 can be reached from the internet.
+You need a Linux machine with Docker, and a domain name. HTTPS is not optional: browsers only allow GPS, offline storage and the sign-in cookie on secure sites. There are two ways to get it, set by `COMPOSE_PROFILES` in `.env`:
+
+- **`caddy`**: point the domain at the machine and open ports 80 and 443. Caddy gets the certificate by itself.
+- **`tunnel`**: a Cloudflare Tunnel, with no open ports. In the Cloudflare dashboard, create a tunnel, copy its token to `TUNNEL_TOKEN`, and add a public hostname with the service `http://app:3000`. Don't put a Cloudflare Access login in front of it, because the Android app can't get past one.
 
 ```sh
 git clone https://github.com/uzodash/onthemap.git
