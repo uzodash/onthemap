@@ -30,8 +30,18 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
     exposedHeaders: ['set-auth-token'],
   });
   await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (request) => !request.url.startsWith('/api/') });
+  const secure = config.appUrl.startsWith('https:');
+  app.addHook('onRequest', async (request, reply) => {
+    // A tunnel passes on plain HTTP visits too. Send them to HTTPS before anyone types a password.
+    if (secure && request.headers['x-forwarded-proto'] === 'http') {
+      // Joined as text: new URL() would let a path like //other.site choose the host.
+      return reply.redirect(config.appUrl + (request.url.startsWith('/') ? request.url : '/'), 308);
+    }
+  });
   app.addHook('onSend', async (_request, reply) => {
     reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    if (secure) reply.header('strict-transport-security', 'max-age=31536000');
   });
 
   const authHeaders = (request: FastifyRequest) => {

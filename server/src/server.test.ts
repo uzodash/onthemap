@@ -148,3 +148,12 @@ test('slows down password guessing', async () => {
   for (let i = 0; i < 6; i++) codes.push((await attempt()).statusCode);
   assert.ok(codes.includes(429), codes.join(' '));
 });
+
+test('sends plain HTTP visitors to HTTPS, and only to this site', async () => {
+  const visit = (url: string) => app.inject({ url, headers: { 'x-forwarded-proto': 'http' } });
+  const res = await visit('/api/info?a=1');
+  assert.equal(res.statusCode, 308);
+  assert.equal(res.headers.location, 'https://maps.test/api/info?a=1');
+  assert.equal(new URL(String((await visit('//evil.example/')).headers.location)).host, 'maps.test');
+  assert.equal((await app.inject({ url: '/api/info' })).statusCode, 200);
+});
