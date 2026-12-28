@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="WatchTheme" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <!-- Swiping right moves the map instead of closing the app. The side button closes it. -->
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

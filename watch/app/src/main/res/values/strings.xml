@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">onthemap</string>
+    <string name="locate">Follow my position</string>
+    <string name="credit">Protomaps, Mapzen\n© OpenStreetMap</string>
+    <string name="no_map">No map on this watch yet. Copy one from your computer.</string>
+    <string name="broken_map">The map could not be opened.</string>
+    <string name="no_permission">Allow location to see where you are.</string>
+    <string name="gps_off">Location is off. Turn it on in the watch settings.</string>
+    <string name="searching">Looking for GPS</string>
+    <string name="map_open">Map is open</string>
+</resources>

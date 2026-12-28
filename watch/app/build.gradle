@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'io.github.uzodash.onthemap.watch'
+    compileSdk = 37
+    defaultConfig {
+        // The same as the phone app: Google's phone-to-watch link requires it.
+        applicationId = 'io.github.uzodash.onthemap'
+        minSdk = 30
+        targetSdk = 37
+        versionCode = 1
+        versionName = '0.1'
+        ndk {
+            // Watches with 32-bit and 64-bit systems, and the emulator.
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64'
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    sourceSets {
+        // Holds map-assets: the fonts and icons of the web app.
+        main.assets.srcDirs += layout.buildDirectory.dir('shared-assets').get().asFile
+    }
+}
+
+def shareAssets = tasks.register('shareAssets', Sync) {
+    from('../../public/map-assets') { into 'map-assets' }
+    into layout.buildDirectory.dir('shared-assets')
+}
+tasks.named('preBuild') { dependsOn shareAssets }
+
+dependencies {
+    // Not the default build, which needs Vulkan. Not every watch has it, and neither does the emulator.
+    implementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
+    implementation 'androidx.activity:activity:1.13.0'
+    implementation 'androidx.wear:wear:1.4.0'
+    implementation 'androidx.wear:wear-ongoing:1.1.1'
+}

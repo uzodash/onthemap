@@ -46,6 +46,8 @@ cd android && ./gradlew assembleDebug
 
 The APK ends up in `android/app/build/outputs/apk/debug/`.
 
+There is also a prototype for Wear OS watches in [watch/](watch/README.md).
+
 ## How it works
 
 A saved map is a small recipe (base map, ordered layers, start position), not map data. `src/style.ts` turns a recipe into a MapLibre style.
