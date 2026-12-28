@@ -77,7 +77,7 @@ export function readGpx(doc: Document, fallbackName: string): RouteData {
   }
   const waypoints = childrenOf(root, 'wpt').flatMap((w) => {
     const point = readPoint(w);
-    return point ? [{ name: textOf(w, 'name') ?? '', at: [point[0], point[1]] as [number, number] }] : [];
+    return point ? [{ name: (textOf(w, 'name') ?? '').slice(0, 200), at: [point[0], point[1]] as [number, number] }] : [];
   });
   if (lines.length === 0 && waypoints.length === 0) throw new Error('it has no route in it');
 

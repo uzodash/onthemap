@@ -90,6 +90,14 @@ export async function migrate(auth: Auth, pool: Pool) {
       share_token text UNIQUE,
       PRIMARY KEY (user_id, id)
     );
+    -- data is the route as JSON text, or NULL once deleted.
+    CREATE TABLE IF NOT EXISTS routes (
+      user_id text NOT NULL REFERENCES "user" (id) ON DELETE CASCADE,
+      id text NOT NULL,
+      data text,
+      size integer NOT NULL,
+      PRIMARY KEY (user_id, id)
+    );
     CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL);
     -- Map sources added by admins, and changes to the ones built into the app.
     CREATE TABLE IF NOT EXISTS sources (

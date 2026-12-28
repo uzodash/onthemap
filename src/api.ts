@@ -62,7 +62,7 @@ export function subscribeAccount(notify: () => void) {
   return () => void listeners.delete(notify);
 }
 
-async function send(path: string, method: Method, body?: object) {
+async function send(path: string, method: Method, body?: object, timeout = 20_000) {
   if (!SERVER) throw new ApiError(0, 'This app has no server');
   const headers: Record<string, string> = {};
   if (body) headers['content-type'] = 'application/json';
@@ -70,16 +70,16 @@ async function send(path: string, method: Method, body?: object) {
   const res = await fetch(`${SERVER}/api/${path}`, {
     method, headers, body: body && JSON.stringify(body),
     credentials: native ? 'omit' : 'same-origin',
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(timeout),
   });
   const data = await res.json().catch(() => undefined);
   if (!res.ok) throw new ApiError(res.status, data?.message ?? `The server returned ${res.status}`);
   return { data, res };
 }
 
-export async function call<T>(path: string, method: Method = 'GET', body?: object): Promise<T> {
+export async function call<T>(path: string, method: Method = 'GET', body?: object, timeout?: number): Promise<T> {
   try {
-    return (await send(path, method, body)).data as T;
+    return (await send(path, method, body, timeout)).data as T;
   } catch (error) {
     if (error instanceof ApiError && error.status === 401 && account && !account.expired) {
       setAccount({ ...account, expired: true });

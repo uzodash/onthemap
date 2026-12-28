@@ -137,6 +137,58 @@ test('deleting an account removes its maps', async () => {
   assert.equal((await app.inject({ url: `/api/shared/${token}` })).statusCode, 404);
 });
 
+const route = (name: string) => ({ name, lines: [[[23, 42, 1000], [23.1, 42.1]]], waypoints: [{ name: 'Хижа', at: [23, 42] }], distance: 5, addedAt: 1 });
+const routes = (user: Pick<User, 'headers'>) => {
+  const send = (method: 'GET' | 'PUT' | 'DELETE', id = '', payload?: object) =>
+    app.inject({ method, url: `/api/routes${id && `/${id}`}`, headers: user.headers, payload });
+  return { send, list: async () => (await send('GET')).json() };
+};
+
+test('routes reach other devices, and a deleted one stays deleted', async () => {
+  const { send, list } = routes(await newUser());
+  assert.equal((await send('PUT', 'a', route('Мусала'))).statusCode, 204);
+  assert.equal((await send('PUT', 'b', route('b'))).statusCode, 204);
+  assert.deepEqual((await send('GET', 'a')).json(), route('Мусала'));
+  assert.equal((await send('DELETE', 'a')).statusCode, 204);
+  // Another device that hasn't heard of the deletion.
+  await send('PUT', 'a', route('back?'));
+  assert.equal((await send('GET', 'a')).statusCode, 404);
+  assert.deepEqual((await list()).sort((x: { id: string }, y: { id: string }) => x.id.localeCompare(y.id)), [{ id: 'a', deleted: true }, { id: 'b', deleted: false }]);
+});
+
+test('accounts never see, replace or delete each other’s routes', async () => {
+  const [one, two] = [routes(await newUser()), routes(await newUser())];
+  await one.send('PUT', 'same', route('one'));
+  assert.equal((await two.send('GET', 'same')).statusCode, 404);
+  await two.send('DELETE', 'same');
+  await two.send('PUT', 'same', route('two'));
+  assert.equal((await one.send('GET', 'same')).json().name, 'one');
+  assert.equal((await two.send('GET', 'same')).json().name, 'two');
+  const nobody = routes({ headers: { authorization: 'Bearer nonsense' } });
+  for (const method of ['GET', 'PUT', 'DELETE'] as const) assert.equal((await nobody.send(method, 'same', method === 'PUT' ? route('x') : undefined)).statusCode, 401);
+  assert.equal((await nobody.send('GET')).statusCode, 401);
+});
+
+test('refuses routes that are malformed or too large, and a full account', async () => {
+  const { send, list } = routes(await newUser());
+  assert.equal((await send('PUT', 'a', { ...route('a'), lines: [[[1], [2, 2]]] })).statusCode, 400);
+  assert.equal((await send('PUT', 'a', { ...route('a'), lines: 'none' })).statusCode, 400);
+  const points = (count: number) => Array.from({ length: count }, (_, i) => [23.123456, 42.123456, i]);
+  assert.equal((await send('PUT', 'big', { ...route('big'), lines: [points(420_000)] })).statusCode, 413);
+  // Larger than other requests may be.
+  assert.equal((await send('PUT', 'long', { ...route('long'), lines: [points(200_000)] })).statusCode, 204);
+  const db = new pg.Client({ connectionString: database.url });
+  await db.connect();
+  await db.query("UPDATE routes SET size = 104857600 WHERE id = 'long'");
+  await db.end();
+  const full = await send('PUT', 'more', route('more'));
+  assert.equal(full.statusCode, 413);
+  assert.match(full.json().message, /no room/);
+  await send('DELETE', 'long');
+  assert.equal((await send('PUT', 'more', route('more'))).statusCode, 204);
+  assert.equal((await list()).length, 2);
+});
+
 test('sign-ups can be closed, and a restart keeps the data', async () => {
   const closed = await buildApp({ ...config, signups: false, databaseUrl: database.url });
   try {

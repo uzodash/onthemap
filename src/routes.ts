@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { decodeXml, readGpx, type RouteData } from './gpx';
 
-/** An imported route. It lives on this device, outside the maps, so every map can show it. */
+/** An imported route. It is stored outside the maps, so every map can show it. */
 export interface Route extends RouteData {
   id: string;
+  /** Only for this device. */
   visible: boolean;
   addedAt: number;
 }
@@ -38,6 +39,30 @@ async function write(change: (store: IDBObjectStore) => void): Promise<void> {
   });
 }
 
+const DELETED_KEY = 'onthemap.deletedRoutes.v1';
+
+/** Routes deleted here that the server has not heard about yet. */
+export function deletedRoutes(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(DELETED_KEY) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+const setDeleted = (ids: string[]) => localStorage.setItem(DELETED_KEY, JSON.stringify(ids));
+export const forgetDeleted = (id: string) => setDeleted(deletedRoutes().filter((d) => d !== id));
+
+const localListeners = new Set<() => void>();
+const changedHere = () => localListeners.forEach((notify) => notify());
+
+/** Calls back when the user imports or deletes a route here, not when routes arrive from the server. */
+export function onRoutesChange(notify: () => void) {
+  localListeners.add(notify);
+  return () => void localListeners.delete(notify);
+}
+
 let routes: Route[] = [];
 let loading: Promise<Route[]> | undefined;
 const listeners = new Set<() => void>();
@@ -67,7 +92,7 @@ function subscribe(notify: () => void) {
 
 export const useRoutes = () => useSyncExternalStore(subscribe, () => routes);
 
-async function put(route: Route) {
+export async function putRoute(route: Route): Promise<void> {
   await write((store) => store.put(route));
   update([route, ...routes.filter((r) => r.id !== route.id)]);
 }
@@ -87,13 +112,35 @@ export async function showRoute(id: string, visible: boolean): Promise<void> {
 }
 
 export async function deleteRoute(id: string): Promise<void> {
+  // First, so the server can't send the route back if the app closes in between.
+  setDeleted([...new Set([...deletedRoutes(), id])]);
+  try {
+    await removeRoute(id);
+  } catch (error) {
+    forgetDeleted(id);
+    throw error;
+  }
+  changedHere();
+}
+
+/** Without telling the server. */
+export async function removeRoute(id: string): Promise<void> {
   await write((store) => store.delete(id));
   update(routes.filter((r) => r.id !== id));
 }
 
 export async function clearRoutes(): Promise<void> {
   await write((store) => store.clear());
+  localStorage.removeItem(DELETED_KEY);
   update([]);
+}
+
+const content = ({ name, lines, waypoints }: RouteData) => JSON.stringify([name, lines, waypoints]);
+
+/** The same file imported before, or on another device. */
+export function findSame(data: RouteData, among = routes): Route | undefined {
+  const wanted = content(data);
+  return among.find((r) => r.name === data.name && content(r) === wanted);
 }
 
 async function read(file: File): Promise<RouteData> {
@@ -119,9 +166,8 @@ export async function importRoutes(files: File[]): Promise<{ added: Route[]; pro
     }
     try {
       // The same file again replaces the first import instead of drawing it twice.
-      const same = routes.find((r) => r.name === data.name && JSON.stringify(r.lines) === JSON.stringify(data.lines));
-      const route = { ...data, id: same?.id ?? crypto.randomUUID(), visible: true, addedAt: Date.now() };
-      await put(route);
+      const route = { ...data, id: findSame(data)?.id ?? crypto.randomUUID(), visible: true, addedAt: Date.now() };
+      await putRoute(route);
       added.push(route);
     } catch (error) {
       console.error(error);
@@ -129,7 +175,10 @@ export async function importRoutes(files: File[]): Promise<{ added: Route[]; pro
     }
   }
   // Asks the browser not to clear the routes when space runs low. It may refuse.
-  if (added.length > 0) await navigator.storage?.persist?.();
+  if (added.length > 0) {
+    changedHere();
+    await navigator.storage?.persist?.();
+  }
   return { added, problems };
 }
 

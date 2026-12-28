@@ -53,3 +53,5 @@ The usual base maps and layers are built into the app, so it works without a ser
 ## How sync works
 
 Each device keeps its own maps and works without the server. A sync sends everything the device has, plus what was deleted since the last sync, and gets the account's full state back. For each map, the latest change wins. Deleted maps leave a marker so other devices delete them too.
+
+Imported routes can be large and never change, so devices only compare lists and transfer what is missing. Deleted routes leave a marker too. A route can be up to 10 MB, and an account can hold 500 routes or 100 MB.

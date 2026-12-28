@@ -45,7 +45,7 @@ export function Home() {
   const account = useSyncExternalStore(subscribeAccount, getAccount);
   useCatalog();
   const routes = useRoutes();
-  const { status, shares } = useSyncExternalStore(subscribeSync, getSyncState);
+  const { status, shares, unsynced } = useSyncExternalStore(subscribeSync, getSyncState);
   const [info, setInfo] = useState<ServerInfo>();
   const [message, setMessage] = useState('');
   const signedIn = account && !account.expired;
@@ -62,8 +62,8 @@ export function Home() {
     deleteMap(map.id);
   };
 
-  const removeRoute = async (route: Route) => {
-    if (!confirm(`Delete the route "${route.name}" from this device?`)) return;
+  const askDeleteRoute = async (route: Route) => {
+    if (!confirm(`Delete the route "${route.name}"${signedIn ? ' from all your devices' : ''}? This can't be undone.`)) return;
     setMessage('');
     await deleteRoute(route.id).catch((error) => {
       console.error(error);
@@ -141,8 +141,8 @@ export function Home() {
       <section aria-labelledby="routes-title">
         <h2 id="routes-title">Your routes</h2>
         <p className="muted">
-          Import a GPX file from another app or website to follow it on any of your maps. Routes stay on this device and
-          work without a connection.
+          Import a GPX file from another app or website to follow it on any of your maps. They work without a
+          connection{signedIn ? ' and sync to your other devices.' : '.'}
           {routes.length > 0 && maps.length === 0 && ' Save a map to see them on it.'}
         </p>
         <ul className="map-list">
@@ -154,9 +154,10 @@ export function Home() {
                   ? <a className="map-name" href={`#/map/${maps[0].id}/route/${route.id}`}>{route.name}</a>
                   : <span className="map-name-plain">{route.name}</span>}
                 <span className="muted">{describeRoute(route)}</span>
+                {signedIn && unsynced[route.id] && <span className="muted">Only on this device: {unsynced[route.id]}.</span>}
               </div>
               <div className="actions">
-                <button onClick={() => removeRoute(route)} aria-label={`Delete ${route.name}`}>Delete</button>
+                <button onClick={() => askDeleteRoute(route)} aria-label={`Delete ${route.name}`}>Delete</button>
               </div>
             </li>
           ))}
@@ -184,7 +185,7 @@ export function Home() {
       </section>
 
       <Offline canChoose={!!info?.areas} ownAreas={!!info?.areas && !!signedIn} />
-      {!signedIn && <p className="muted">Maps are saved on this device only. Clearing site data removes them.</p>}
+      {!signedIn && <p className="muted">Maps and routes are saved on this device only. Clearing site data removes them.</p>}
     </main>
   );
 }

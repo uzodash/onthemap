@@ -17,6 +17,8 @@ export async function startTestDatabase() {
     // Not the system temp folder: Postgres fails there on Windows machines with unusual permissions.
     databaseDir: join(import.meta.dirname, '../node_modules/.cache', `test-db-${randomUUID()}`),
     initdbFlags: ['--locale=C', '--encoding=UTF8'],
+    // Without worker processes. On Windows one can outlive the database, and then the tests never end.
+    postgresFlags: ['-c', 'io_method=sync'],
     port, user: 'postgres', password: 'test', persistent: false,
     onLog: () => {}, onError: () => {},
   });

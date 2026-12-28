@@ -200,17 +200,18 @@ function SignedIn() {
 
   const signOut = async () => {
     const synced = await syncNow();
-    const routes = (await loadRoutes()).length;
+    const kept = Object.keys(getSyncState().unsynced).length;
     const lost = [
-      !synced && 'Some changes may not be on the server yet and would be lost.',
-      routes > 0 && `Your imported routes (${routes}) are only on this device and will be deleted. Keep the GPX files if you still need them.`,
+      !synced && 'Some maps or routes may not be on the server yet and would be lost.',
+      kept > 0 && `Routes that could not be synced (${kept}) will be deleted. Keep the GPX files if you still need them.`,
     ].filter(Boolean);
     if (lost.length > 0 && !confirm(`${lost.join(' ')} Sign out anyway?`)) return;
     await call('auth/sign-out', 'POST', {}).catch((error) => console.warn(error));
     // The next person to use this device should not see these maps and routes.
-    clearDevice();
-    if (routes > 0) await clearRoutes();
+    // Signed out first, so a sync can't bring them back.
     setAccount(undefined);
+    clearDevice();
+    await clearRoutes().catch((error) => console.error(error));
     location.hash = '#/';
   };
 
@@ -232,7 +233,7 @@ function SignedIn() {
       <section className="stack-form">
         <p>Signed in as <strong>{account.name}</strong> ({account.email})</p>
         <p className="muted" role="status">
-          {status === 'syncing' ? 'Syncing your maps' : status === 'failed' ? 'Not synced. Your maps are safe on this device.' : 'Your maps are synced.'}
+          {status === 'syncing' ? 'Syncing your maps and routes' : status === 'failed' ? 'Not synced. Your maps and routes are safe on this device.' : 'Your maps and routes are synced.'}
         </p>
         {account.admin && <p><a href="#/admin">Manage users and map sources</a></p>}
         <div className="actions">
@@ -244,7 +245,7 @@ function SignedIn() {
       <details>
         <summary>Delete account</summary>
         <form className="stack-form" onSubmit={deleteAccount}>
-          <p className="muted">Removes your account, synced maps and shared links from the server. Maps on this device stay.</p>
+          <p className="muted">Removes your account, synced maps, routes and shared links from the server. Maps and routes on this device stay.</p>
           <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>
           {message && <p role="alert">{message}</p>}
           <div className="actions"><button>Delete account</button></div>

@@ -8,6 +8,7 @@ import { MAX_TILES, areaRoutes } from './areas.ts';
 import { createAuth, migrate } from './auth.ts';
 import { NATIVE_ORIGINS, type Config } from './config.ts';
 import { mapRoutes } from './maps.ts';
+import { routeRoutes } from './routes.ts';
 import { signupsOpen } from './settings.ts';
 import { sourceRoutes } from './sources.ts';
 
@@ -82,6 +83,7 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
     return { id: session.user.id, admin: session.user.role === 'admin' };
   };
   mapRoutes(app, pool, signedIn);
+  routeRoutes(app, pool, signedIn);
   sourceRoutes(app, pool, async (request) => {
     if (!(await signedIn(request)).admin) throw Object.assign(new Error('Only admins can do this'), { statusCode: 403 });
   });

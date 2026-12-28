@@ -15,7 +15,7 @@ npm run build    # type-check and build to dist/
 
 ## Routes
 
-Import GPX files on the start page or under Layers on a map. Tracks, planned routes and waypoints are drawn on every map, with the distance and, if the file has elevation, the climb. Routes are stored in the browser's IndexedDB on the device. They work offline, but they aren't synced to the server or shared with a map, and signing out deletes them after a warning.
+Import GPX files on the start page or under Layers on a map. Tracks, planned routes and waypoints are drawn on every map, with the distance and, if the file has elevation, the climb. Routes are stored in the browser's IndexedDB on the device. They work offline, and sync between devices when you are signed in to a server. Which routes are shown is up to each device. Sharing a map doesn't share your routes.
 
 ## Offline areas
 
