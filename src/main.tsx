@@ -43,7 +43,7 @@ function NewMapAt({ presetId, view }: { presetId: string; view: MapView }) {
 
 function App() {
   const hash = useSyncExternalStore(subscribe, () => location.hash);
-  const [, page, id, mode] = hash.split('/');
+  const [, page, id, mode, routeId] = hash.split('/');
 
   if (page === 'new' && id) return <NewMap key={hash} presetId={id} />;
   if (page === 'area') return <AreaPage />;
@@ -64,7 +64,7 @@ function App() {
     }
     return mode === 'edit'
       ? <Customize key={hash} initial={recipe} isNew={false} draftId={id} />
-      : <UseMap key={hash} recipe={recipe} />;
+      : <UseMap key={hash} recipe={recipe} routeId={mode === 'route' ? routeId : undefined} />;
   }
   return <Home />;
 }

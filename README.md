@@ -13,6 +13,10 @@ npm test         # unit tests
 npm run build    # type-check and build to dist/
 ```
 
+## Routes
+
+Import GPX files on the start page or under Layers on a map. Tracks, planned routes and waypoints are drawn on every map, with the distance and, if the file has elevation, the climb. Routes are stored in the browser's IndexedDB on the device. They work offline, but they aren't synced to the server or shared with a map, and signing out deletes them after a warning.
+
 ## Offline areas
 
 An offline area is a "pack": three [PMTiles](https://docs.protomaps.com/pmtiles/) files with the base map, elevation (zoom 0 to 13) and marked trails. The app copies a pack to device storage and reads every tile from there. Contour lines are drawn on the device from the elevation data.

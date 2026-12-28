@@ -1,7 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SERVER, call, explain, getAccount, serverInfo, subscribeAccount, type ServerInfo } from './api';
 import { BLANK_PRESET, availablePresets, blankPreset, findBase, findOverlay, useCatalog } from './catalog';
+import { ImportRoutes } from './ImportRoutes';
 import { Offline } from './Offline';
+import { deleteRoute, describeRoute, useRoutes, type Route } from './routes';
 import { deleteMap, listMaps, onMapsChange } from './storage';
 import { getSyncState, setShare, subscribeSync, syncNow } from './sync';
 import type { MapRecipe } from './types';
@@ -42,6 +44,7 @@ export function Home() {
   const [maps, setMaps] = useState(() => listMaps());
   const account = useSyncExternalStore(subscribeAccount, getAccount);
   useCatalog();
+  const routes = useRoutes();
   const { status, shares } = useSyncExternalStore(subscribeSync, getSyncState);
   const [info, setInfo] = useState<ServerInfo>();
   const [message, setMessage] = useState('');
@@ -57,6 +60,15 @@ export function Home() {
   const remove = (map: MapRecipe) => {
     if (!confirm(`Delete "${map.name}"? This can't be undone.`)) return;
     deleteMap(map.id);
+  };
+
+  const removeRoute = async (route: Route) => {
+    if (!confirm(`Delete the route "${route.name}" from this device?`)) return;
+    setMessage('');
+    await deleteRoute(route.id).catch((error) => {
+      console.error(error);
+      setMessage(`Could not delete ${route.name}.`);
+    });
   };
 
   const share = async (map: MapRecipe) => {
@@ -124,6 +136,32 @@ export function Home() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section aria-labelledby="routes-title">
+        <h2 id="routes-title">Your routes</h2>
+        <p className="muted">
+          Import a GPX file from another app or website to follow it on any of your maps. Routes stay on this device and
+          work without a connection.
+          {routes.length > 0 && maps.length === 0 && ' Save a map to see them on it.'}
+        </p>
+        <ul className="map-list">
+          {routes.map((route) => (
+            <li key={route.id}>
+              <div className="map-text">
+                {/* Opens on the map changed last, which is the first in the list. */}
+                {maps[0]
+                  ? <a className="map-name" href={`#/map/${maps[0].id}/route/${route.id}`}>{route.name}</a>
+                  : <span className="map-name-plain">{route.name}</span>}
+                <span className="muted">{describeRoute(route)}</span>
+              </div>
+              <div className="actions">
+                <button onClick={() => removeRoute(route)} aria-label={`Delete ${route.name}`}>Delete</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <ImportRoutes />
       </section>
 
       {message && <p role="alert">{message}</p>}

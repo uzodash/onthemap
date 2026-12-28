@@ -1,7 +1,7 @@
 import type { StyleSpecification } from 'maplibre-gl';
 import { expect, it, vi } from 'vitest';
 import { BASE_MAPS, OVERLAYS, PRESETS, findBase, findOverlay } from './catalog';
-import { addCoverageEdge, addOverlays, composeStyle } from './style';
+import { addCoverageEdge, addOverlays, addRoutes, composeStyle } from './style';
 
 vi.stubGlobal('document', { baseURI: 'https://localhost/' });
 
@@ -59,4 +59,19 @@ it('shades outside downloaded areas above the trails but below place names', () 
     'land', 'overlay-hiking', 'coverage-outside', 'names', 'coverage-border', 'coverage-label',
   ]);
   expect(addCoverageEdge(base, [])).toBe(base);
+});
+
+it('draws only visible routes, above the layers and below the names', () => {
+  const route = (id: string, visible: boolean) =>
+    ({ id, name: id, visible, addedAt: 1, distance: 1, waypoints: [], lines: [[[1, 1], [2, 2]]] as [number, number][][] });
+  const base: StyleSpecification = {
+    version: 8, sources: {},
+    layers: [{ id: 'land', type: 'background' }, { id: 'names', type: 'symbol', source: 'x' }],
+  };
+  const style = addRoutes(base, [route('a', true), route('b', false)]);
+  expect(style.layers.map((l) => l.id)).toEqual([
+    'land', 'route-a-casing', 'route-a', 'names', 'route-a-direction', 'route-a-points', 'route-a-names',
+  ]);
+  expect(Object.keys(style.sources)).toEqual(['route-a', 'route-a-points']);
+  expect(addRoutes(base, [route('b', false)])).toBe(base);
 });

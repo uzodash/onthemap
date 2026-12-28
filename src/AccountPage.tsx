@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ApiError, authenticate, call, changePassword, explain, getAccount, serverInfo, setAccount, subscribeAccount, type ServerInfo } from './api';
+import { clearRoutes, loadRoutes } from './routes';
 import { clearDevice, listMaps } from './storage';
 import { getSyncState, subscribeSync, syncNow } from './sync';
 
@@ -40,12 +41,13 @@ function SignIn() {
         email: text('email'), password: String(form.get('password')), ...(creating && { name: text('name') }),
       });
       const previous = getAccount();
-      if (previous && previous.id !== next.id && listMaps().length > 0) {
-        if (!confirm(`This device still has maps from ${previous.email}. Remove them and continue as ${next.email}?`)) {
+      if (previous && previous.id !== next.id && (listMaps().length > 0 || (await loadRoutes()).length > 0)) {
+        if (!confirm(`This device still has maps or routes from ${previous.email}. Remove them and continue as ${next.email}?`)) {
           await call('auth/sign-out', 'POST', {}).catch(() => {});
           return;
         }
         clearDevice();
+        await clearRoutes();
       }
       setAccount(next);
       void syncNow();
@@ -198,10 +200,16 @@ function SignedIn() {
 
   const signOut = async () => {
     const synced = await syncNow();
-    if (!synced && !confirm('Some changes may not be on the server yet and would be lost. Sign out anyway?')) return;
+    const routes = (await loadRoutes()).length;
+    const lost = [
+      !synced && 'Some changes may not be on the server yet and would be lost.',
+      routes > 0 && `Your imported routes (${routes}) are only on this device and will be deleted. Keep the GPX files if you still need them.`,
+    ].filter(Boolean);
+    if (lost.length > 0 && !confirm(`${lost.join(' ')} Sign out anyway?`)) return;
     await call('auth/sign-out', 'POST', {}).catch((error) => console.warn(error));
-    // The next person to use this device should not see these maps.
+    // The next person to use this device should not see these maps and routes.
     clearDevice();
+    if (routes > 0) await clearRoutes();
     setAccount(undefined);
     location.hash = '#/';
   };

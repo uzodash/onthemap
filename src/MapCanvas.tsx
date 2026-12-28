@@ -4,15 +4,19 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { findBase, findOverlay, useCatalog } from './catalog';
 import './map-setup';
-import { composeStyle, composeWithoutBase, usesPacks } from './style';
+import { addRoutes, composeStyle, composeWithoutBase, usesPacks } from './style';
 import { isCovered, listPacks } from './packs';
+import type { Route } from './routes';
 import type { MapLayer, MapView } from './types';
 
+const NO_ROUTES: Route[] = [];
 
 interface Props {
   baseId: string;
   layers: MapLayer[];
   initialView: MapView;
+  /** Imported routes. Only the visible ones are drawn. */
+  routes?: Route[];
   /** Adds GPS location and a scale bar. */
   fieldControls?: boolean;
   /** Must be stable. May return a cleanup function. */
@@ -24,7 +28,7 @@ export function readView(map: MapLibreMap): MapView {
   return { center: [lng, lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
 }
 
-export function MapCanvas({ baseId, layers, initialView, fieldControls = false, onMap }: Props) {
+export function MapCanvas({ baseId, layers, initialView, routes = NO_ROUTES, fieldControls = false, onMap }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibreMap>();
   const [problem, setProblem] = useState<string>();
@@ -81,18 +85,18 @@ export function MapCanvas({ baseId, layers, initialView, fieldControls = false, 
       });
     }
     composeStyle(baseId, layers)
-      .then((style) => !stale && map.setStyle(style))
+      .then((style) => !stale && map.setStyle(addRoutes(style, routes)))
       .catch(async (error) => {
         console.warn(error);
         const style = await composeWithoutBase(baseId, layers);
         if (stale) return;
-        map.setStyle(style);
+        map.setStyle(addRoutes(style, routes));
         setProblem(`${findBase(baseId)?.name ?? 'The base map'} could not be loaded. Check your connection.`);
       });
     return () => {
       stale = true;
     };
-  }, [map, baseId, layers, catalog]);
+  }, [map, baseId, layers, catalog, routes]);
 
   return (
     <div className="map">

@@ -4,6 +4,7 @@ import { PACK_ATTRIBUTION, TERRAIN, findBase, findOverlay, type BaseMap, type Ov
 import { coverageEdge, type Box } from './coverage';
 import { listPacks } from './packs';
 import { contourTiles } from './protocols';
+import type { Route } from './routes';
 import type { MapLayer } from './types';
 
 const terrainSource = () =>
@@ -232,6 +233,82 @@ export function addCoverageEdge(style: StyleSpecification, boxes: Box[]): StyleS
         paint: { 'text-color': '#1b2a24', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
       },
     ],
+  };
+}
+
+/** Draws imported routes above everything but the names of the base map. */
+export function addRoutes(style: StyleSpecification, routes: Route[]): StyleSpecification {
+  const shown = routes.filter((r) => r.visible);
+  if (shown.length === 0) return style;
+  const sources = { ...style.sources };
+  const lines: LayerSpecification[] = [];
+  const marks: LayerSpecification[] = [];
+  const width = (scale: number) =>
+    ['interpolate', ['linear'], ['zoom'], 8, 2 * scale, 13, 4 * scale, 16, 6 * scale] as unknown as number;
+
+  for (const { id: routeId, name, lines: coordinates, waypoints } of shown) {
+    const id = `route-${routeId}`;
+    const point = (at: number[], properties: Record<string, string>) =>
+      ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates: at } }) as const;
+    sources[id] = {
+      type: 'geojson',
+      data: { type: 'Feature', properties: { name }, geometry: { type: 'MultiLineString', coordinates } },
+    };
+    sources[`${id}-points`] = {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: [
+          ...waypoints.map((w) => point(w.at, { kind: 'waypoint', name: w.name })),
+          // The end goes first, so the start stays visible on a round trip.
+          ...(coordinates.length > 0
+            ? [point(coordinates.at(-1)!.at(-1)!, { kind: 'end', name }), point(coordinates[0][0], { kind: 'start', name })]
+            : []),
+        ],
+      },
+    };
+    const layout = { 'line-join': 'round', 'line-cap': 'round' } as const;
+    lines.push(
+      { id: `${id}-casing`, type: 'line', source: id, layout, paint: { 'line-color': '#ffffff', 'line-width': width(1.8) } },
+      { id, type: 'line', source: id, layout, paint: { 'line-color': '#6a1fc2', 'line-width': width(1) } },
+    );
+    marks.push(
+      {
+        id: `${id}-direction`, type: 'symbol', source: id, minzoom: 11,
+        layout: {
+          'symbol-placement': 'line', 'symbol-spacing': 90, 'text-field': '\u203a', 'text-font': FONT, 'text-size': 24,
+          // This character sits below the middle of its line.
+          'text-offset': [0, -0.12],
+          // Upright text would turn around and point the wrong way.
+          'text-keep-upright': false, 'text-allow-overlap': true, 'text-ignore-placement': true, 'text-padding': 0,
+        },
+        paint: { 'text-color': '#6a1fc2', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
+      },
+      {
+        id: `${id}-points`, type: 'circle', source: `${id}-points`,
+        paint: {
+          'circle-radius': ['match', ['get', 'kind'], 'waypoint', 5, 7],
+          'circle-color': ['match', ['get', 'kind'], 'start', '#1f8a4c', 'end', '#1b2a24', '#6a1fc2'],
+          'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2,
+        },
+      },
+      {
+        id: `${id}-names`, type: 'symbol', source: `${id}-points`, minzoom: 11,
+        filter: ['==', ['get', 'kind'], 'waypoint'],
+        layout: {
+          'text-field': ['get', 'name'], 'text-font': FONT, 'text-size': 12, 'text-anchor': 'top', 'text-offset': [0, 0.7],
+        },
+        paint: { 'text-color': '#4a1290', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 },
+      },
+    );
+  }
+  const firstLabel = style.layers.findIndex((l) => l.type === 'symbol');
+  const at = firstLabel === -1 ? style.layers.length : firstLabel;
+  return {
+    ...style,
+    glyphs: style.glyphs ?? asset('fonts/{fontstack}/{range}.pbf'),
+    sources,
+    layers: [...style.layers.slice(0, at), ...lines, ...style.layers.slice(at), ...marks],
   };
 }
 
