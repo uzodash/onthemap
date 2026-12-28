@@ -137,7 +137,7 @@ test('deleting an account removes its maps', async () => {
   assert.equal((await app.inject({ url: `/api/shared/${token}` })).statusCode, 404);
 });
 
-const route = (name: string) => ({ name, lines: [[[23, 42, 1000], [23.1, 42.1]]], waypoints: [{ name: 'Хижа', at: [23, 42] }], distance: 5, addedAt: 1 });
+const route = (name: string) => ({ name, lines: [[[23, 42, 1000], [23.1, 42.1]]], waypoints: [{ name: 'Хижа', at: [23, 42] }], times: [[100, 160]], distance: 5, addedAt: 1 });
 const routes = (user: Pick<User, 'headers'>) => {
   const send = (method: 'GET' | 'PUT' | 'DELETE', id = '', payload?: object) =>
     app.inject({ method, url: `/api/routes${id && `/${id}`}`, headers: user.headers, payload });

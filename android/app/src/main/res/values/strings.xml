@@ -4,4 +4,6 @@
     <string name="title_activity_main">onthemap</string>
     <string name="package_name">io.github.uzodash.onthemap</string>
     <string name="custom_url_scheme">io.github.uzodash.onthemap</string>
+    <string name="track_channel">Track recording</string>
+    <string name="track_recording">Recording your track</string>
 </resources>

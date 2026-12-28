@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { ApiError, authenticate, call, changePassword, explain, getAccount, serverInfo, setAccount, subscribeAccount, type ServerInfo } from './api';
+import { currentState } from './recorder';
 import { clearRoutes, loadRoutes } from './routes';
 import { clearDevice, listMaps } from './storage';
 import { getSyncState, subscribeSync, syncNow } from './sync';
@@ -199,6 +200,7 @@ function SignedIn() {
   const [message, setMessage] = useState('');
 
   const signOut = async () => {
+    if (await currentState() !== 'idle') return setMessage('A track recording is not finished. Save or delete it on the start page first.');
     const synced = await syncNow();
     const kept = Object.keys(getSyncState().unsynced).length;
     const lost = [
@@ -240,6 +242,7 @@ function SignedIn() {
           <button onClick={() => void syncNow()} disabled={status === 'syncing'}>Sync now</button>
           <button onClick={signOut}>Sign out</button>
         </div>
+        {message && <p role="alert">{message}</p>}
       </section>
       <ChangePassword />
       <details>
@@ -247,7 +250,6 @@ function SignedIn() {
         <form className="stack-form" onSubmit={deleteAccount}>
           <p className="muted">Removes your account, synced maps, routes and shared links from the server. Maps and routes on this device stay.</p>
           <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>
-          {message && <p role="alert">{message}</p>}
           <div className="actions"><button>Delete account</button></div>
         </form>
       </details>

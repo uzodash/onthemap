@@ -12,6 +12,8 @@ export interface RouteData {
   distance: number;
   /** Metres climbed. Missing if the file has no elevation. */
   ascent?: number;
+  /** For tracks recorded here: seconds since 1970 for each point in `lines`. */
+  times?: number[][];
 }
 
 const childrenOf = (parent: Element, name: string) =>
@@ -44,7 +46,10 @@ export function distanceBetween(a: RoutePoint, b: RoutePoint): number {
 /** GPS heights jitter by a few metres, which would add up to a climb that isn't there. */
 const JITTER = 5;
 
-function climb(line: RoutePoint[]): number | undefined {
+export const lengthOf = (lines: RoutePoint[][]) =>
+  lines.reduce((sum, l) => sum + l.slice(1).reduce((d, p, i) => d + distanceBetween(l[i], p), 0), 0);
+
+export function climb(line: RoutePoint[]): number | undefined {
   const heights = line.map((p) => p[2]).filter((e) => e !== undefined);
   if (heights.length < 2) return undefined;
   let low = heights[0];
@@ -88,9 +93,28 @@ export function readGpx(doc: Document, fallbackName: string): RouteData {
     name: name.slice(0, 200),
     lines,
     waypoints,
-    distance: Math.round(lines.reduce((sum, l) => sum + l.slice(1).reduce((d, p, i) => d + distanceBetween(l[i], p), 0), 0)),
+    distance: Math.round(lengthOf(lines)),
     ...(climbs.length > 0 && { ascent: Math.round(climbs.reduce((a, b) => a + b, 0)) }),
   };
+}
+
+const escape = (text: string) =>
+  // Control characters are not allowed in XML at all.
+  text.replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export function writeGpx({ name, lines, waypoints, times }: RouteData): string {
+  const point = (tag: string, [lon, lat]: readonly number[], inner: string) => `<${tag} lat="${lat}" lon="${lon}">${inner}</${tag}>`;
+  const pieces = lines.map((line, i) => `<trkseg>\n${line.map((p, j) => {
+    const time = times?.[i]?.[j];
+    return point('trkpt', p, (p[2] === undefined ? '' : `<ele>${p[2]}</ele>`) +
+      (time === undefined ? '' : `<time>${new Date(time * 1000).toISOString()}</time>`));
+  }).join('\n')}\n</trkseg>\n`);
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="onthemap" xmlns="http://www.topografix.com/GPX/1/1">
+<metadata><name>${escape(name)}</name></metadata>
+${waypoints.map((w) => point('wpt', w.at, `<name>${escape(w.name)}</name>`) + '\n').join('')}${
+  lines.length > 0 ? `<trk><name>${escape(name)}</name>\n${pieces.join('')}</trk>\n` : ''}</gpx>
+`;
 }
 
 export function boundsOf({ lines, waypoints }: Pick<RouteData, 'lines' | 'waypoints'>): Box {

@@ -3,6 +3,8 @@ import { SERVER, call, explain, getAccount, serverInfo, subscribeAccount, type S
 import { BLANK_PRESET, availablePresets, blankPreset, findBase, findOverlay, useCatalog } from './catalog';
 import { ImportRoutes } from './ImportRoutes';
 import { Offline } from './Offline';
+import { RecordBar } from './RecordBar';
+import { exportRoute } from './recorder';
 import { deleteRoute, describeRoute, useRoutes, type Route } from './routes';
 import { deleteMap, listMaps, onMapsChange } from './storage';
 import { getSyncState, setShare, subscribeSync, syncNow } from './sync';
@@ -68,6 +70,14 @@ export function Home() {
     await deleteRoute(route.id).catch((error) => {
       console.error(error);
       setMessage(`Could not delete ${route.name}.`);
+    });
+  };
+
+  const saveFile = (route: Route) => {
+    setMessage('');
+    exportRoute(route).catch((error) => {
+      console.error(error);
+      setMessage(`Could not export ${route.name}.`);
     });
   };
 
@@ -140,6 +150,7 @@ export function Home() {
 
       <section aria-labelledby="routes-title">
         <h2 id="routes-title">Your routes</h2>
+        <RecordBar activeOnly />
         <p className="muted">
           Import a GPX file from another app or website to follow it on any of your maps. They work without a
           connection{signedIn ? ' and sync to your other devices.' : '.'}
@@ -157,6 +168,7 @@ export function Home() {
                 {signedIn && unsynced[route.id] && <span className="muted">Only on this device: {unsynced[route.id]}.</span>}
               </div>
               <div className="actions">
+                <button onClick={() => saveFile(route)} aria-label={`Export ${route.name} as GPX`}>Export</button>
                 <button onClick={() => askDeleteRoute(route)} aria-label={`Delete ${route.name}`}>Delete</button>
               </div>
             </li>

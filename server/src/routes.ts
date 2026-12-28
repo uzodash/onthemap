@@ -19,6 +19,7 @@ const body = {
       type: 'array',
       items: { type: 'object', additionalProperties: false, required: ['name', 'at'], properties: { name: text, at: point(2) } },
     },
+    times: { type: 'array', items: { type: 'array', items: number } },
     distance: number, ascent: number, addedAt: number,
   },
 };

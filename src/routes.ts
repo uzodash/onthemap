@@ -150,6 +150,16 @@ async function read(file: File): Promise<RouteData> {
   return readGpx(doc, file.name.replace(/\.gpx$/i, ''));
 }
 
+/** Stores a route made here and tells the server. */
+export async function addRoute(data: RouteData): Promise<Route> {
+  await loadRoutes();
+  // The same one again replaces the first instead of being drawn twice.
+  const route = { ...data, id: findSame(data)?.id ?? crypto.randomUUID(), visible: true, addedAt: Date.now() };
+  await putRoute(route);
+  changedHere();
+  return route;
+}
+
 /** Imports what it can and says why the rest failed. */
 export async function importRoutes(files: File[]): Promise<{ added: Route[]; problems: string[] }> {
   await loadRoutes();
@@ -165,27 +175,29 @@ export async function importRoutes(files: File[]): Promise<{ added: Route[]; pro
       continue;
     }
     try {
-      // The same file again replaces the first import instead of drawing it twice.
-      const route = { ...data, id: findSame(data)?.id ?? crypto.randomUUID(), visible: true, addedAt: Date.now() };
-      await putRoute(route);
-      added.push(route);
+      added.push(await addRoute(data));
     } catch (error) {
       console.error(error);
       problems.push(`${file.name} could not be stored on this device. Check the free space.`);
     }
   }
   // Asks the browser not to clear the routes when space runs low. It may refuse.
-  if (added.length > 0) {
-    changedHere();
-    await navigator.storage?.persist?.();
-  }
+  if (added.length > 0) await navigator.storage?.persist?.();
   return { added, problems };
 }
 
-export function describeRoute({ distance, ascent, waypoints }: RouteData): string {
+/** Time on the way without pauses, or nothing if it isn't known. */
+export function durationOf(times: number[][] | undefined): string {
+  const seconds = (times ?? []).reduce((sum, t) => sum + (t.length > 1 ? t.at(-1)! - t[0] : 0), 0);
+  const minutes = Math.round(seconds / 60);
+  return minutes < 1 ? '' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+export function describeRoute({ distance, ascent, waypoints, times }: RouteData): string {
   const parts: string[] = [];
   if (distance > 0) parts.push(distance < 1000 ? `${distance} m` : `${(distance / 1000).toFixed(1)} km`);
   if (ascent !== undefined) parts.push(`${ascent} m up`);
+  if (durationOf(times)) parts.push(durationOf(times));
   if (waypoints.length > 0) parts.push(waypoints.length === 1 ? '1 waypoint' : `${waypoints.length} waypoints`);
   return parts.join(', ');
 }

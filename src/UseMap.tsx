@@ -3,7 +3,9 @@ import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { findOverlay, useCatalog } from './catalog';
 import { boundsOf } from './gpx';
 import { ImportRoutes } from './ImportRoutes';
+import { showLiveTrack } from './live-track';
 import { MapCanvas } from './MapCanvas';
+import { RecordBar } from './RecordBar';
 import { describeRoute, loadRoutes, showRoute, useRoutes, type Route } from './routes';
 import type { MapRecipe } from './types';
 
@@ -58,6 +60,7 @@ export function UseMap({ recipe, onSaveCopy, routeId }: Props) {
   const onMap = useCallback((instance: MapLibreMap) => {
     map.current = instance;
     showInfoOnTap(instance);
+    const stopLive = showLiveTrack(instance);
     let gone = false;
     if (routeId) {
       void loadRoutes().then((all) => {
@@ -67,7 +70,10 @@ export function UseMap({ recipe, onSaveCopy, routeId }: Props) {
         return showRoute(route.id, true);
       }).catch((error) => console.warn(error));
     }
-    return () => { gone = true; };
+    return () => {
+      gone = true;
+      stopLive();
+    };
   }, [routeId]);
 
   const toggleRoute = (route: Route, visible: boolean) =>
@@ -156,6 +162,7 @@ export function UseMap({ recipe, onSaveCopy, routeId }: Props) {
           </section>
         )}
       </div>
+      <RecordBar />
     </div>
   );
 }
