@@ -7,6 +7,8 @@ import { DEFAULT_VIEW, availablePresets, blankPreset } from './catalog';
 import { Customize } from './Customize';
 import { viewOf } from './coverage';
 import { Home } from './Home';
+import { startOpenedFiles } from './opened';
+import { OpenedNotice } from './OpenedNotice';
 import { listPacks } from './packs';
 import { SharedMap } from './SharedMap';
 import { getMap } from './storage';
@@ -70,4 +72,5 @@ function App() {
 }
 
 startSync();
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+startOpenedFiles();
+createRoot(document.getElementById('root')!).render(<StrictMode><App /><OpenedNotice /></StrictMode>);

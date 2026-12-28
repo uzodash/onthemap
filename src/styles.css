@@ -165,3 +165,11 @@ input[type='color'] { padding: 0.25rem; max-width: 6rem; }
 .home .recorder { background: #fff; border-left: 4px solid var(--blaze); border-radius: 6px; padding: 0.75rem; margin-bottom: 0.75rem; }
 /* The record card is at the bottom, so notices go below the search bar. */
 .use:has(.recorder) .map-problem { bottom: auto; top: calc(8.75rem + env(safe-area-inset-top)); }
+
+/* On every page. Clear of a map's search bar, notices and record button. */
+.opened {
+  position: fixed; z-index: 5; left: 0.6rem; right: 0.6rem; bottom: calc(10.5rem + env(safe-area-inset-bottom)); max-width: 30rem; margin: 0 auto;
+  display: flex; gap: 0.75rem; align-items: center; justify-content: space-between;
+  background: #fff; border-left: 4px solid var(--blaze); border-radius: 6px; padding: 0.75rem; box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+}
+.opened p { margin: 0; overflow-wrap: anywhere; }

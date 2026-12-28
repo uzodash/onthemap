@@ -6,4 +6,5 @@
     <string name="custom_url_scheme">io.github.uzodash.onthemap</string>
     <string name="track_channel">Track recording</string>
     <string name="track_recording">Recording your track</string>
+    <string name="open_gpx">onthemap (GPX route)</string>
 </resources>
