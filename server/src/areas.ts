@@ -36,7 +36,7 @@ interface Row {
 
 type SignedIn = (request: FastifyRequest) => Promise<{ id: string }>;
 
-/** Areas people chose themselves, built one at a time out of consideration for the free sources. */
+/** Areas people chose themselves, and those for routes on a watch. Returns what starts the work. Built one at a time out of consideration for the free sources. */
 export async function areaRoutes(app: FastifyInstance, pool: Pool, dir: string, build: BuildArea, signedIn: SignedIn) {
   const stop = new AbortController();
   let wanted = false;
@@ -105,7 +105,7 @@ export async function areaRoutes(app: FastifyInstance, pool: Pool, dir: string, 
 
   app.get('/api/areas', async (request) => {
     const { rows } = await pool.query<Row>(
-      `SELECT id, name, status, pack FROM areas WHERE user_id = $1
+      `SELECT id, name, status, pack FROM areas WHERE user_id = $1 AND route_id IS NULL
          AND (status <> 'failed' OR created_at > now() - interval '1 day') ORDER BY created_at DESC`,
       [(await signedIn(request)).id],
     );
@@ -139,7 +139,7 @@ export async function areaRoutes(app: FastifyInstance, pool: Pool, dir: string, 
       // One request per account at a time, so the limit can't be raced.
       await client.query('SELECT 1 FROM "user" WHERE id = $1 FOR UPDATE', [user]);
       const { rows: [{ count }] } = await client.query<{ count: number }>(
-        `SELECT count(*)::int AS count FROM areas WHERE user_id = $1 AND created_at > now() - interval '1 day'`, [user],
+        `SELECT count(*)::int AS count FROM areas WHERE user_id = $1 AND route_id IS NULL AND created_at > now() - interval '1 day'`, [user],
       );
       if (count >= MAX_PER_DAY) {
         await client.query('ROLLBACK');
@@ -158,4 +158,5 @@ export async function areaRoutes(app: FastifyInstance, pool: Pool, dir: string, 
     work();
     return reply.code(201).send({ id });
   });
+  return work;
 }

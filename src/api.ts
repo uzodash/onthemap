@@ -94,6 +94,8 @@ export interface ServerInfo {
   passwordReset?: boolean;
   /** Set when people can choose their own offline areas. */
   areas?: { maxTiles: number };
+  /** Set when routes can be sent to a watch. */
+  watch?: boolean;
 }
 
 /** Resolves to undefined where the site is hosted without a server. */

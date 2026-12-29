@@ -8,6 +8,7 @@ import { exportRoute } from './recorder';
 import { deleteRoute, describeRoute, useRoutes, type Route } from './routes';
 import { deleteMap, listMaps, onMapsChange } from './storage';
 import { getSyncState, setShare, subscribeSync, syncNow } from './sync';
+import { describeSent, sendToWatch, useWatch } from './watch';
 import type { MapRecipe } from './types';
 
 type Recipe = Pick<MapRecipe, 'baseId' | 'layers'>;
@@ -51,6 +52,8 @@ export function Home() {
   const [info, setInfo] = useState<ServerInfo>();
   const [message, setMessage] = useState('');
   const signedIn = account && !account.expired;
+  const { state: watch, refresh: refreshWatch } = useWatch(!!signedIn && !!info?.watch);
+  const [sending, setSending] = useState(false);
 
   useEffect(() => onMapsChange(() => setMaps(listMaps())), []);
   useEffect(() => {
@@ -79,6 +82,18 @@ export function Home() {
       console.error(error);
       setMessage(`Could not export ${route.name}.`);
     });
+  };
+
+  const send = async (route: Route) => {
+    setMessage('');
+    setSending(true);
+    try {
+      await sendToWatch(route.id);
+    } catch (error) {
+      setMessage(`Could not send ${route.name} to your watch. ${explain(error)}`);
+    }
+    await refreshWatch();
+    setSending(false);
   };
 
   const share = async (map: MapRecipe) => {
@@ -165,9 +180,15 @@ export function Home() {
                   ? <a className="map-name" href={`#/map/${maps[0].id}/route/${route.id}`}>{route.name}</a>
                   : <span className="map-name-plain">{route.name}</span>}
                 <span className="muted">{describeRoute(route)}</span>
+                {watch?.sent?.routeId === route.id && describeSent(watch.sent) && (
+                  <span className="muted" role="status">{describeSent(watch.sent)}</span>
+                )}
                 {signedIn && unsynced[route.id] && <span className="muted">Only on this device: {unsynced[route.id]}.</span>}
               </div>
               <div className="actions">
+                {watch && watch.watches.length > 0 && !unsynced[route.id] && (
+                  <button onClick={() => send(route)} disabled={sending} aria-label={`Send ${route.name} to watch`}>Send to watch</button>
+                )}
                 <button onClick={() => saveFile(route)} aria-label={`Export ${route.name} as GPX`}>Export</button>
                 <button onClick={() => askDeleteRoute(route)} aria-label={`Delete ${route.name}`}>Delete</button>
               </div>
@@ -175,6 +196,9 @@ export function Home() {
           ))}
         </ul>
         <ImportRoutes />
+        {watch?.watches.length === 0 && routes.length > 0 && (
+          <p className="muted">To send routes to a Wear OS watch, <a href="#/account/watch">connect it to your account</a>.</p>
+        )}
       </section>
 
       {message && <p role="alert">{message}</p>}

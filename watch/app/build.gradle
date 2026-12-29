@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+// Where routes come from, for example -PserverUrl=https://maps.example.org. Without it, the app only shows maps copied by hand.
+def serverUrl = (findProperty('serverUrl') ?: '').toString().replaceAll('/+$', '')
+
 android {
     namespace = 'io.github.uzodash.onthemap.watch'
     compileSdk = 37
@@ -12,23 +15,34 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = '0.1'
+        buildConfigField 'String', 'SERVER_URL', "\"${serverUrl}\""
+        // Unencrypted only for a test server on this computer.
+        manifestPlaceholders = [cleartext: serverUrl.startsWith('http://localhost')]
         ndk {
             // Watches with 32-bit and 64-bit systems, and the emulator.
             abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64'
         }
     }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets {
-        // Holds map-assets: the fonts and icons of the web app.
+        // Holds the style, and map-assets: the fonts and icons of the web app.
         main.assets.srcDirs += layout.buildDirectory.dir('shared-assets').get().asFile
     }
 }
 
+def makeStyle = tasks.register('makeStyle', Exec) {
+    workingDir '../..'
+    inputs.files('../make-map.mjs', fileTree('../../src'), '../../package-lock.json')
+    outputs.dir layout.buildDirectory.dir('style')
+    commandLine 'node', 'watch/make-map.mjs', '--template', layout.buildDirectory.dir('style').get().asFile.path
+}
 def shareAssets = tasks.register('shareAssets', Sync) {
     from('../../public/map-assets') { into 'map-assets' }
+    from makeStyle
     into layout.buildDirectory.dir('shared-assets')
 }
 tasks.named('preBuild') { dependsOn shareAssets }

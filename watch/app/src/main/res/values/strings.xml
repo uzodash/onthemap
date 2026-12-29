@@ -10,4 +10,15 @@
     <string name="searching">Looking for GPS</string>
     <string name="rough">Rough position, no GPS yet</string>
     <string name="map_open">Map is open</string>
+    <string name="receive">Get the route sent to this watch</string>
+    <string name="no_route">No map yet. Tap the left button to connect to your account.</string>
+    <string name="code">Enter this code in onthemap on your phone or computer, under Account, Watch:\n\n%1$s</string>
+    <string name="checking">Checking for a route</string>
+    <string name="up_to_date">You have the latest route</string>
+    <string name="nothing_sent">Nothing sent yet. Tap Send to watch next to a route.</string>
+    <string name="preparing">%1$s: map is being prepared</string>
+    <string name="downloading">%1$s: %2$d%%</string>
+    <string name="not_prepared">The map could not be prepared. Send the route again.</string>
+    <string name="disconnected">Not connected. Tap the left button to connect again.</string>
+    <string name="no_server">Could not reach the server. Try again on Wi-Fi.</string>
 </resources>

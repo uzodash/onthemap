@@ -118,5 +118,25 @@ export async function migrate(auth: Auth, pool: Pool) {
       -- what the app needs for the download, once ready
       pack jsonb,
       created_at timestamptz NOT NULL DEFAULT now()
+    );
+    -- Set for maps made to go with a route on a watch, which are not offered as offline areas.
+    ALTER TABLE areas ADD COLUMN IF NOT EXISTS route_id text;
+    CREATE TABLE IF NOT EXISTS watches (
+      id text PRIMARY KEY,
+      token_hash text NOT NULL UNIQUE,
+      -- shown on the watch until someone enters it in their account
+      code text UNIQUE,
+      expires_at timestamptz NOT NULL,
+      user_id text REFERENCES "user"(id) ON DELETE CASCADE,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      seen_at timestamptz
+    );
+    -- The last route each account sent to its watches.
+    CREATE TABLE IF NOT EXISTS watch_sends (
+      user_id text PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+      id text NOT NULL,
+      route_id text NOT NULL,
+      area_id text NOT NULL,
+      delivered boolean NOT NULL DEFAULT false
     );`);
 }

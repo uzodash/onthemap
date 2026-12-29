@@ -4,6 +4,7 @@ import { currentState } from './recorder';
 import { clearRoutes, loadRoutes } from './routes';
 import { clearDevice, listMaps } from './storage';
 import { getSyncState, subscribeSync, syncNow } from './sync';
+import { Watches } from './Watches';
 
 export function AccountPage() {
   const account = useSyncExternalStore(subscribeAccount, getAccount);
@@ -244,6 +245,7 @@ function SignedIn() {
         </div>
         {message && <p role="alert">{message}</p>}
       </section>
+      <Watches />
       <ChangePassword />
       <details>
         <summary>Delete account</summary>

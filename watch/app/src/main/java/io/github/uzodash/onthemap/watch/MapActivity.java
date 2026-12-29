@@ -20,6 +20,7 @@ import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.TextView;
@@ -30,10 +31,11 @@ import androidx.core.app.NotificationCompat;
 import androidx.wear.ambient.AmbientLifecycleObserver;
 import androidx.wear.ambient.AmbientLifecycleObserverKt;
 import androidx.wear.ongoing.OngoingActivity;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.io.InputStream;
 import java.util.Date;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -57,6 +59,7 @@ public class MapActivity extends ComponentActivity {
     private static final String TAG = "onthemap";
     private static final int NOTIFICATION = 1;
     private static final long GPS_INTERVAL_MS = 2000;
+    private static final long NEWS_MS = 6000;
     private static final long NETWORK_INTERVAL_MS = 10_000;
     /** After this long without satellites, a rough position is better than an old one. */
     private static final long GPS_LOST_MS = 30_000;
@@ -67,6 +70,9 @@ public class MapActivity extends ComponentActivity {
     private Style style;
     private TextView message;
     private TextView clock;
+    private TextView news;
+    private TextView code;
+    private Link link;
     private LocationManager locations;
     private boolean started;
     private boolean ambient;
@@ -121,8 +127,8 @@ public class MapActivity extends ComponentActivity {
         setContentView(createViews(savedInstanceState));
         getLifecycle().addObserver(AmbientLifecycleObserverKt.AmbientLifecycleObserver(this, ambientCallback));
 
-        String json = readStyle();
-        if (json == null) return;
+        link = new Link(this, linkListener);
+        boolean fresh = savedInstanceState == null;
         mapView.getMapAsync((ready) -> {
             map = ready;
             map.getUiSettings().setLogoEnabled(false);
@@ -131,11 +137,7 @@ public class MapActivity extends ComponentActivity {
             map.getUiSettings().setCompassEnabled(false);
             map.getUiSettings().setTiltGesturesEnabled(false);
             map.getUiSettings().setRotateGesturesEnabled(false);
-            if (savedInstanceState == null) showArea(json);
-            map.setStyle(new Style.Builder().fromJson(json), (loaded) -> {
-                style = loaded;
-                updateLocation();
-            });
+            openMap(fresh);
         });
         registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), (granted) -> {
             keepOpen();
@@ -144,6 +146,58 @@ public class MapActivity extends ComponentActivity {
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
             Manifest.permission.POST_NOTIFICATIONS
+        });
+    }
+
+    private final Link.Listener linkListener = new Link.Listener() {
+        @Override
+        public void onCode(String text) {
+            code.setVisibility(text == null ? View.GONE : View.VISIBLE);
+            if (text != null) code.setText(getString(R.string.code, text.substring(0, 3) + " " + text.substring(3)));
+            keepScreenOn();
+        }
+
+        @Override
+        public void onNews(int text, Object... values) {
+            news.removeCallbacks(hideNews);
+            news.setVisibility(text == 0 ? View.GONE : View.VISIBLE);
+            if (text != 0) news.setText(getString(text, values));
+            // Takes the place of the hint about how to connect.
+            if (text != 0 && style == null) show(0);
+            downloading = text == R.string.downloading || text == R.string.preparing;
+            if (!downloading) news.postDelayed(hideNews, NEWS_MS);
+            keepScreenOn();
+        }
+
+        @Override
+        public void onNewMap() {
+            openMap(true);
+        }
+    };
+
+    private final Runnable hideNews = () -> news.setVisibility(View.GONE);
+    private boolean downloading;
+
+    /** The watch would turn the screen off, and with it the connection. */
+    private void keepScreenOn() {
+        boolean on = downloading || code.getVisibility() == View.VISIBLE;
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void openMap(boolean showArea) {
+        if (map == null) return;
+        String json = readStyle();
+        if (json == null) return;
+        show(0);
+        if (showArea) {
+            if (locationShown()) map.getLocationComponent().setCameraMode(CameraMode.NONE);
+            showArea(json);
+        }
+        map.setStyle(new Style.Builder().fromJson(json), (loaded) -> {
+            style = loaded;
+            updateLocation();
+            link.removeOld();
         });
     }
 
@@ -177,6 +231,40 @@ public class MapActivity extends ComponentActivity {
         place.setMarginEnd(dp(4));
         place.width = place.height = dp(40);
         root.addView(locate, place);
+
+        if (Link.available()) {
+            ImageButton receive = new ImageButton(this);
+            receive.setImageResource(R.drawable.ic_receive);
+            receive.setBackgroundResource(R.drawable.round_button);
+            receive.setContentDescription(getString(R.string.receive));
+            receive.setOnClickListener((view) -> {
+                if (link.connected()) link.checkNow();
+                else link.pair();
+            });
+            FrameLayout.LayoutParams left = at(Gravity.START | Gravity.CENTER_VERTICAL, 0);
+            left.setMarginStart(dp(4));
+            left.width = left.height = dp(40);
+            root.addView(receive, left);
+        }
+
+        news = label(13);
+        news.setBackgroundColor(0xcc1b2a24);
+        news.setPadding(dp(10), dp(4), dp(10), dp(4));
+        news.setMaxWidth(dp(150));
+        news.setMaxLines(3);
+        news.setVisibility(View.GONE);
+        root.addView(news, at(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 30));
+
+        code = label(15);
+        code.setBackgroundColor(Color.BLACK);
+        code.setGravity(Gravity.CENTER);
+        code.setPadding(dp(26), 0, dp(26), 0);
+        code.setVisibility(View.GONE);
+        code.setOnClickListener((view) -> {
+            link.stopPairing();
+            linkListener.onCode(null);
+        });
+        root.addView(code);
 
         clock = label(40);
         clock.setBackgroundColor(Color.BLACK);
@@ -213,22 +301,36 @@ public class MapActivity extends ComponentActivity {
         if (text != 0) message.setText(text);
     }
 
-    /** The style made by watch/make-map.mjs, pointing at the map files next to it. */
+    /** For the route that was sent last, or else the map copied over by hand. */
     private String readStyle() {
-        File folder = new File(getExternalFilesDir(null), "map");
-        File file = new File(folder, "style.json");
-        if (!file.exists()) {
-            show(R.string.no_map);
-            return null;
-        }
         try {
-            return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)
-                .replace("{folder}", folder.getAbsolutePath());
-        } catch (IOException e) {
+            File sent = link.current();
+            if (sent != null) {
+                try (InputStream template = getAssets().open("style.json")) {
+                    return SentStyle.of(text(template), sent);
+                }
+            }
+            File folder = new File(getExternalFilesDir(null), "map");
+            File file = new File(folder, "style.json");
+            if (!file.exists()) {
+                show(Link.available() ? R.string.no_route : R.string.no_map);
+                return null;
+            }
+            try (InputStream in = new FileInputStream(file)) {
+                return text(in).replace("{folder}", folder.getAbsolutePath());
+            }
+        } catch (IOException | JSONException e) {
             Log.e(TAG, "Cannot read the map", e);
             show(R.string.broken_map);
             return null;
         }
+    }
+
+    private static String text(InputStream in) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] buffer = new byte[16 * 1024];
+        for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) bytes.write(buffer, 0, n);
+        return bytes.toString("UTF-8");
     }
 
     private void showArea(String json) {
@@ -335,6 +437,7 @@ public class MapActivity extends ComponentActivity {
         super.onStart();
         started = true;
         mapView.onStart();
+        link.start();
         updateLocation();
     }
 
@@ -353,6 +456,9 @@ public class MapActivity extends ComponentActivity {
     @Override
     protected void onStop() {
         started = false;
+        link.stop();
+        linkListener.onCode(null);
+        linkListener.onNews(0);
         updateLocation();
         mapView.onStop();
         super.onStop();
@@ -372,6 +478,7 @@ public class MapActivity extends ComponentActivity {
 
     @Override
     protected void onDestroy() {
+        link.close();
         getSystemService(NotificationManager.class).cancel(NOTIFICATION);
         mapView.onDestroy();
         super.onDestroy();

@@ -507,3 +507,87 @@ test('old areas, and those of deleted accounts, are removed from disk', () => wi
   for (let i = 0; i < 100 && existsSync(join(dir, a)); i++) await new Promise((done) => setTimeout(done, 20));
   assert.deepEqual([a, b, c].map((id) => existsSync(join(dir, id))), [false, false, true]);
 }));
+
+const near = (id: string, lines: number[][][] = [[[23.5, 42.1, 2000], [23.50001, 42.1, 2001], [23.52, 42.12, 2100]]]) =>
+  ({ name: id, lines, waypoints: [{ name: 'Hut', at: [23.51, 42.11] }], distance: 1, addedAt: 1 });
+const pair = async (server: typeof app, user: User, ip = `10.1.0.${++users}`) => {
+  const { code, token } = (await server.inject({ method: 'POST', url: '/api/watch/pair', headers: { 'x-forwarded-for': ip } })).json();
+  const watch = { headers: { authorization: `Bearer ${token}` } };
+  assert.deepEqual((await server.inject({ url: '/api/watch', ...watch })).json(), { paired: false });
+  const claim = await server.inject({ method: 'POST', url: '/api/watches', headers: { ...user.headers, 'x-forwarded-for': ip }, payload: { code } });
+  assert.equal(claim.statusCode, 204, claim.body);
+  return { watch, code };
+};
+const putRoute = (server: typeof app, user: User, id: string, data: object = near(id)) =>
+  server.inject({ method: 'PUT', url: `/api/routes/${id}`, headers: user.headers, payload: data });
+const sendRoute = (server: typeof app, user: User, routeId: string) =>
+  server.inject({ method: 'POST', url: '/api/watches/send', headers: user.headers, payload: { routeId } });
+const readyOn = async (server: typeof app, watch: { headers: { authorization: string } }) => {
+  for (let i = 0; i < 200; i++) {
+    const { sent } = (await server.inject({ url: '/api/watch', ...watch })).json();
+    if (sent?.status === 'ready' || sent?.status === 'failed') return sent;
+    await new Promise((done) => setTimeout(done, 20));
+  }
+  throw new Error('the map for the watch never finished');
+};
+
+test('a route sent to a watch arrives with the map around it', () => withAreas(fakeBuild, async (server) => {
+  const user = await newUser();
+  await putRoute(server, user, 'r1');
+  assert.equal((await sendRoute(server, user, 'r1')).statusCode, 409, 'no watch yet');
+  const { watch, code } = await pair(server, user);
+  assert.equal((await sendRoute(server, user, 'missing')).statusCode, 404);
+  assert.equal((await sendRoute(server, user, 'r1')).statusCode, 201);
+  const sent = await readyOn(server, watch);
+  assert.equal(sent.name, 'r1');
+  const [west, south, east, north] = sent.pack.bbox;
+  assert.ok(west < 23.48 && south <= 42.08 && east > 23.54 && north >= 42.14, sent.pack.bbox.join());
+  assert.equal((await server.inject({ url: `/packs/${sent.pack.id}/base.pmtiles` })).body, 'tiles');
+  assert.deepEqual((await server.inject({ url: '/api/watch/route', ...watch })).json(),
+    { name: 'r1', lines: [[[23.5, 42.1], [23.52, 42.12]]], waypoints: [{ name: 'Hut', at: [23.51, 42.11] }] });
+  assert.deepEqual(await areasOf(server, user), [], 'not listed as an offline area');
+
+  await server.inject({ method: 'POST', url: '/api/watch/delivered', ...watch, payload: { id: 'an older one' } });
+  const list = async () => (await server.inject({ url: '/api/watches', headers: user.headers })).json();
+  assert.equal((await list()).sent.delivered, false);
+  await server.inject({ method: 'POST', url: '/api/watch/delivered', ...watch, payload: { id: sent.id } });
+  assert.equal((await list()).sent.delivered, true);
+
+  const again = (await sendRoute(server, user, 'r1')).json();
+  assert.equal(again.pack.id, sent.pack.id, 'the same map is used again');
+  assert.equal(again.delivered, false);
+  const other = await newUser();
+  const reused = await server.inject({ method: 'POST', url: '/api/watches', headers: other.headers, payload: { code } });
+  assert.equal(reused.statusCode, 404, 'a code works once');
+}));
+
+test('a watch only reads what its own account sent, until it is removed', () => withAreas(fakeBuild, async (server) => {
+  const [one, two] = [await newUser(), await newUser()];
+  const { watch } = await pair(server, one);
+  await pair(server, two);
+  await putRoute(server, two, 'secret');
+  await sendRoute(server, two, 'secret');
+  assert.equal((await server.inject({ url: '/api/watch', ...watch })).json().sent, null);
+  assert.equal((await server.inject({ url: '/api/watch/route', ...watch })).statusCode, 404);
+  assert.equal((await server.inject({ url: '/api/routes', ...watch })).statusCode, 401, 'its token is not a sign-in');
+  assert.equal((await server.inject({ url: '/api/watch', headers: two.headers })).statusCode, 401);
+
+  const { watches } = (await server.inject({ url: '/api/watches', headers: one.headers })).json();
+  assert.equal(watches.length, 1);
+  await server.inject({ method: 'DELETE', url: `/api/watches/${watches[0].id}`, headers: two.headers });
+  assert.equal((await server.inject({ url: '/api/watch', ...watch })).statusCode, 200, 'someone else can\'t remove it');
+  await server.inject({ method: 'DELETE', url: `/api/watches/${watches[0].id}`, headers: one.headers });
+  assert.equal((await server.inject({ url: '/api/watch', ...watch })).statusCode, 401);
+}));
+
+test('refuses routes too long for a watch, and notices deleted ones', () => withAreas(fakeBuild, async (server) => {
+  const user = await newUser();
+  const { watch } = await pair(server, user);
+  await putRoute(server, user, 'long', near('long', [[[10, 40], [25, 50]]]));
+  assert.equal((await sendRoute(server, user, 'long')).statusCode, 400);
+  await putRoute(server, user, 'gone');
+  await sendRoute(server, user, 'gone');
+  await readyOn(server, watch);
+  await server.inject({ method: 'DELETE', url: '/api/routes/gone', headers: user.headers });
+  assert.equal((await server.inject({ url: '/api/watch', ...watch })).json().sent.status, 'expired');
+}));
