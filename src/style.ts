@@ -95,6 +95,12 @@ export async function loadBaseStyle(base: BaseMap | undefined): Promise<StyleSpe
 /** OpenFreeMap serves this font too, so labels work on every base map. */
 const FONT = ['Noto Sans Regular'];
 
+/** The colours of trail markers, dark enough to read on the map. Areas downloaded earlier have none. */
+const markerColour = (property: string) =>
+  ['match', ['get', property],
+    'red', '#d3141c', 'blue', '#1464d2', 'green', '#12843a', 'yellow', '#f2b800', 'brown', '#7d4a1e',
+    'orange', '#ee7711', 'purple', '#8a2f9e', 'black', '#222222', '#64727a'] as unknown as string;
+
 /** Puts the user's layers on a base style, below its labels so names stay readable. */
 export function addOverlays(
   base: StyleSpecification,
@@ -152,10 +158,19 @@ export function addOverlays(
         {
           ...line, id, layout: round,
           paint: {
-            // Long-distance routes stand out from local ones.
-            'line-color': ['match', ['get', 'network'], ['iwn', 'nwn'], '#a3123a', 'rwn', '#c8321f', '#e2542f'],
+            'line-color': markerColour('colour'),
             'line-opacity': opacity,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 13, 2, 16, 4],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 13, 2.2, 16, 4],
+          },
+        },
+        {
+          // Dashes in the second colour, where routes with different markers share a path.
+          ...line, id: `${id}-shared`, layout: { ...layout, 'line-join': 'round' }, filter: ['has', 'colour2'],
+          paint: {
+            'line-color': markerColour('colour2'),
+            'line-opacity': opacity,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.7, 13, 2.2, 16, 4],
+            'line-dasharray': [4, 4],
           },
         },
       );
@@ -166,7 +181,7 @@ export function addOverlays(
           ...layout, 'symbol-placement': 'line', 'text-field': ['get', 'name'],
           'text-font': FONT, 'text-size': 11, 'symbol-spacing': 400,
         },
-        paint: { 'text-color': '#8c1f12', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5, 'text-opacity': opacity },
+        paint: { 'text-color': '#3b2a24', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5, 'text-opacity': opacity },
       });
     } else {
       sources[id] = {

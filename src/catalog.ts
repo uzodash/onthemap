@@ -69,6 +69,19 @@ export const BASE_MAPS: BaseMap[] = [
     attribution: `${OSM}, SRTM | <a href="https://opentopomap.org">© OpenTopoMap</a> (CC BY-SA)`,
   },
   {
+    id: 'bgmountains',
+    name: 'BGMountains',
+    description: 'Hiking map of the Bulgarian mountains with trail markings',
+    swatch: '#cfc7a4',
+    // The licence allows it, but it is a small volunteer server: not for bulk downloads.
+    offline: false,
+    kind: 'raster',
+    tiles: ['https://bgmtile.kade.si/{z}/{x}/{y}.png'],
+    maxzoom: 19,
+    attribution:
+      `<a href="https://www.bgmountains.org">© BGMountains project</a> (<a href="https://bgmountains.org/bg/bgm-project/8-bgmountains">licence, non-commercial</a>), ${OSM}`,
+  },
+  {
     id: 'satellite',
     name: 'Satellite',
     description: 'Cloud-free imagery, about 10 m detail',
@@ -95,7 +108,7 @@ export const OVERLAYS: Overlay[] = [
   {
     id: 'marked-trails',
     name: 'Marked trails',
-    description: 'Works offline, only in areas you download',
+    description: 'In the colours of their markers, grey if unknown. Only in areas you download',
     swatch: '#e2542f',
     offline: true,
     kind: 'pack-trails',

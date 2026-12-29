@@ -14,7 +14,7 @@ it('changes, adds and hides sources without touching the rest', () => {
     ],
     disabled: ['satellite', 'hillshade'],
   });
-  expect(bases.map((b) => b.name)).toEqual(['Trail map', 'Streets', 'Our topo', 'Relief']);
+  expect(bases.map((b) => b.name)).toEqual(['Trail map', 'Streets', 'Our topo', 'BGMountains', 'Relief']);
   expect(overlays.at(-1)?.id).toBe('added-1');
   expect(overlays.some((o) => o.id === 'hillshade')).toBe(false);
   expect(mergeCatalog({ sources: [], disabled: [] }).bases).toEqual(BASE_MAPS);

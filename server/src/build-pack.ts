@@ -96,7 +96,7 @@ export async function buildPack({ id, name, bbox }: Area, out: string): Promise<
     const index = new GeoJSONVT(trails, { maxZoom: TRAILS_MAXZOOM, indexMaxZoom: 5, tolerance: 2 });
     await writeTiles('trails', {
       format: 'pbf', minzoom: 0, maxzoom: TRAILS_MAXZOOM,
-      json: JSON.stringify({ vector_layers: [{ id: 'trails', fields: { name: 'String', network: 'String' } }] }),
+      json: JSON.stringify({ vector_layers: [{ id: 'trails', fields: { name: 'String', network: 'String', colour: 'String', colour2: 'String' } }] }),
     }, (add) => {
       let count = 0;
       for (const t of tilesInBox(bbox, 0, TRAILS_MAXZOOM)) {

@@ -56,7 +56,7 @@ Admins can add base maps and layers on the admin page. To build one into the app
 
 ## Map sources
 
-Online: OpenFreeMap, OpenTopoMap, EOX Sentinel-2 cloudless (2016), Waymarked Trails, Terrain Tiles on AWS, and Nominatim for search. These are shared free services with usage limits, so please don't bulk-download from them.
+Online: OpenFreeMap, OpenTopoMap, BGMountains (non-commercial use only), EOX Sentinel-2 cloudless (2016), Waymarked Trails, Terrain Tiles on AWS, and Nominatim for search. These are shared free services with usage limits, so please don't bulk-download from them.
 
 Offline packs: [Protomaps](https://protomaps.com) builds and hiking routes from the Overpass API, both © OpenStreetMap contributors (ODbL), plus Terrain Tiles on AWS. Map fonts are Noto Sans (OFL), and map icons come from Protomaps.
 
