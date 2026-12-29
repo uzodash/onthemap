@@ -13,6 +13,7 @@ import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.util.Log;
 import android.view.Gravity;
@@ -56,6 +57,9 @@ public class MapActivity extends ComponentActivity {
     private static final String TAG = "onthemap";
     private static final int NOTIFICATION = 1;
     private static final long GPS_INTERVAL_MS = 2000;
+    private static final long NETWORK_INTERVAL_MS = 10_000;
+    /** After this long without satellites, a rough position is better than an old one. */
+    private static final long GPS_LOST_MS = 30_000;
     private static final double ZOOM_PER_CLICK = 0.4;
 
     private MapView mapView;
@@ -67,22 +71,27 @@ public class MapActivity extends ComponentActivity {
     private boolean started;
     private boolean ambient;
     private boolean listening;
+    private long lastGps = -GPS_LOST_MS;
 
     private final LocationListener listener = new LocationListener() {
         @Override
         public void onLocationChanged(@NonNull Location location) {
-            show(0);
+            boolean gps = LocationManager.GPS_PROVIDER.equals(location.getProvider());
+            long now = SystemClock.elapsedRealtime();
+            if (gps) lastGps = now;
+            else if (now - lastGps < GPS_LOST_MS) return;
+            show(gps ? 0 : R.string.rough);
             if (locationShown()) map.getLocationComponent().forceLocationUpdate(location);
         }
 
         @Override
         public void onProviderEnabled(@NonNull String provider) {
-            show(R.string.searching);
+            if (LocationManager.GPS_PROVIDER.equals(provider)) show(R.string.searching);
         }
 
         @Override
         public void onProviderDisabled(@NonNull String provider) {
-            show(R.string.gps_off);
+            if (LocationManager.GPS_PROVIDER.equals(provider)) show(R.string.gps_off);
         }
     };
 
@@ -258,6 +267,10 @@ public class MapActivity extends ComponentActivity {
         } else if (locations.getAllProviders().contains(LocationManager.GPS_PROVIDER)) {
             show(locations.isProviderEnabled(LocationManager.GPS_PROVIDER) ? R.string.searching : R.string.gps_off);
             locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, GPS_INTERVAL_MS, 0, listener);
+            // Wi-Fi or the phone gives a rough position indoors, and before the first satellite fix.
+            if (locations.getAllProviders().contains(LocationManager.NETWORK_PROVIDER)) {
+                locations.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, NETWORK_INTERVAL_MS, 0, listener);
+            }
         } else {
             show(R.string.gps_off);
             return;

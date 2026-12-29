@@ -8,5 +8,6 @@
     <string name="no_permission">Allow location to see where you are.</string>
     <string name="gps_off">Location is off. Turn it on in the watch settings.</string>
     <string name="searching">Looking for GPS</string>
+    <string name="rough">Rough position, no GPS yet</string>
     <string name="map_open">Map is open</string>
 </resources>

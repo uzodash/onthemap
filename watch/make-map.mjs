@@ -1,13 +1,13 @@
-// Prepares an offline area and a route for the watch:
-//   node watch/make-map.mjs <area folder> <route.gpx> <output folder>
+// Prepares an offline area for the watch, with a route if you have one:
+//   node watch/make-map.mjs <area folder> <output folder> [route.gpx]
 // The style comes from the web app, so both show the same map.
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
 import { createServer } from 'vite';
 
-const [, , area, gpx, out] = process.argv;
-if (!out) throw new Error('Usage: node watch/make-map.mjs <area folder> <route.gpx> <output folder>');
+const [, , area, out, gpx] = process.argv;
+if (!out) throw new Error('Usage: node watch/make-map.mjs <area folder> <output folder> [route.gpx]');
 
 // Where the watch app keeps the fonts and icons.
 globalThis.document = { baseURI: 'asset://' };
@@ -17,13 +17,13 @@ try {
   const { findBase } = await vite.ssrLoadModule('/src/catalog.ts');
   const { boundsOf, readGpx } = await vite.ssrLoadModule('/src/gpx.ts');
 
-  const route = readGpx(new DOMParser().parseFromString(await readFile(gpx, 'utf8'), 'application/xml'), 'Route');
+  const route = gpx && readGpx(new DOMParser().parseFromString(await readFile(gpx, 'utf8'), 'application/xml'), 'Route');
   const layers = [
     { sourceId: 'marked-trails', opacity: 1, visible: true },
     { sourceId: 'hillshade', opacity: 0.35, visible: true },
   ];
   let style = addOverlays(await loadBaseStyle(findBase('trail')), layers);
-  style = addRoutes(style, [{ ...route, id: 'watch', visible: true, addedAt: 0 }]);
+  if (route) style = addRoutes(style, [{ ...route, id: 'watch', visible: true, addedAt: 0 }]);
 
   // The web app reads tiles through its own addresses, the watch straight from the files.
   for (const source of Object.values(style.sources)) {
@@ -32,7 +32,7 @@ try {
     delete source.tiles;
     source.url = `pmtiles://file://{folder}/${part}.pmtiles`;
   }
-  style.metadata = { view: boundsOf(route) };
+  style.metadata = { view: route ? boundsOf(route) : JSON.parse(await readFile(join(area, 'pack.json'), 'utf8')).bbox };
 
   // Android looks assets up by name, without a leading slash.
   for (const key of ['glyphs', 'sprite']) style[key] = style[key].replace(/^asset:\/+/, 'asset://');

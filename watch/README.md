@@ -1,6 +1,6 @@
 # onthemap for Wear OS
 
-A prototype. It shows one offline area, one route and your position on a watch with Wear OS 3 or newer (Samsung Galaxy Watch 4 and later). The map is copied over from a computer. It has no contour lines, sync or recording yet.
+A prototype. It shows one offline area, one route if you like, and your position on a watch with Wear OS 3 or newer (Samsung Galaxy Watch 4 and later). The map is copied over from a computer. It has no contour lines, sync or recording yet.
 
 Turn the bezel or crown to zoom, drag to move the map, and tap the round button to follow your position. Press the side button to leave the app. When the watch dims, the app shows only the time and switches GPS and compass off.
 
@@ -13,10 +13,10 @@ You need the Android SDK and JDK 21. From the main folder:
 ```
 npm ci
 android/gradlew -p watch assembleDebug
-node watch/make-map.mjs public/packs/rila-pirin route.gpx watch-map
+node watch/make-map.mjs public/packs/rila-pirin watch-map route.gpx
 ```
 
-The last command combines a prepared offline area with a GPX route.
+The last command combines a prepared offline area with a GPX route. Leave the route out to start with the whole area.
 
 ## Install
 
