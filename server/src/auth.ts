@@ -119,7 +119,7 @@ export async function migrate(auth: Auth, pool: Pool) {
       pack jsonb,
       created_at timestamptz NOT NULL DEFAULT now()
     );
-    -- Set for maps made to go with a route on a watch, which are not offered as offline areas.
+    -- Set for maps made for a watch: the route, or "area:" and its corners. They are not offered as offline areas.
     ALTER TABLE areas ADD COLUMN IF NOT EXISTS route_id text;
     CREATE TABLE IF NOT EXISTS watches (
       id text PRIMARY KEY,

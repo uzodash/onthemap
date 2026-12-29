@@ -5,6 +5,7 @@ import { DEFAULT_VIEW, blankPreset } from './catalog';
 import { countTiles, estimateMegabytes, type Box } from './coverage';
 import { MapCanvas } from './MapCanvas';
 import { listMaps } from './storage';
+import { describeSent, isArea, useWatch } from './watch';
 
 const NO_LAYERS: never[] = [];
 
@@ -19,9 +20,12 @@ export function AreaPage() {
   const [view] = useState(() => ({ ...(listMaps()[0]?.view ?? DEFAULT_VIEW), bearing: 0, pitch: 0 }));
   const [baseId] = useState(() => blankPreset().baseId);
   const signedIn = account && !account.expired;
+  const [offersWatch, setOffersWatch] = useState(false);
+  const { state: watch, refresh: refreshWatch } = useWatch(!!signedIn && offersWatch);
 
   useEffect(() => {
     serverInfo().then((info) => {
+      setOffersWatch(!!info?.watch);
       if (info?.areas) setMaxTiles(info.areas.maxTiles);
       else setMessage('This server does not offer your own areas.');
     }, (error) => setMessage(explain(error)));
@@ -56,10 +60,17 @@ export function AreaPage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = String(new FormData(event.currentTarget).get('name')).trim();
+    const forWatch = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'watch';
     if (!box || !name) return;
     setBusy(true);
     setMessage('');
     try {
+      if (forWatch) {
+        await call('watches/send', 'POST', { name, bbox: box });
+        await refreshWatch();
+        setBusy(false);
+        return;
+      }
       await call('areas', 'POST', { name, bbox: box });
       location.hash = '#/offline';
     } catch (error) {
@@ -88,8 +99,15 @@ export function AreaPage() {
           <div className="inline-form">
             <label className="field">Name<input name="name" required maxLength={80} placeholder="For example, Stara Planina" /></label>
             <button className="primary" disabled={busy || !box || !maxTiles || tooBig}>Prepare area</button>
+            {watch && watch.watches.length > 0 && (
+              <button value="watch" disabled={busy || !box || !maxTiles || tooBig}>Send to watch</button>
+            )}
           </div>
         ) : <p><a href="#/account">Sign in</a> to prepare an area.</p>}
+        {watch?.sent && isArea(watch.sent) && describeSent(watch.sent) && (
+          <p role="status">{watch.sent.name}: {describeSent(watch.sent)}</p>
+        )}
+        {watch?.watches.length === 0 && <p className="muted">Have a Wear OS watch? <a href="#/account/watch">Connect it</a> to send areas there.</p>}
         {message && <p role="alert">{message}</p>}
       </form>
     </main>

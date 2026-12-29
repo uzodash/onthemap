@@ -103,3 +103,10 @@ export function routesToGeoJson({ elements }: { elements: Route[] }) {
   }
   return { type: 'FeatureCollection' as const, features };
 }
+
+/** Checks and rounds an area someone chose. */
+export function readBox(numbers: number[]): Box | undefined {
+  const box = numbers.map((n) => Math.round(n * 1e5) / 1e5) as Box;
+  const [west, south, east, north] = box;
+  return west >= -180 && west < east && east <= 180 && south >= -85 && south < north && north <= 85 ? box : undefined;
+}

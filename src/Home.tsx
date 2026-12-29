@@ -8,7 +8,7 @@ import { exportRoute } from './recorder';
 import { deleteRoute, describeRoute, useRoutes, type Route } from './routes';
 import { deleteMap, listMaps, onMapsChange } from './storage';
 import { getSyncState, setShare, subscribeSync, syncNow } from './sync';
-import { describeSent, sendToWatch, useWatch } from './watch';
+import { describeSent, isArea, sendToWatch, useWatch } from './watch';
 import type { MapRecipe } from './types';
 
 type Recipe = Pick<MapRecipe, 'baseId' | 'layers'>;
@@ -58,6 +58,10 @@ export function Home() {
   useEffect(() => onMapsChange(() => setMaps(listMaps())), []);
   useEffect(() => {
     if (SERVER) serverInfo().then((info) => setInfo(info), (error) => console.warn('No server', error));
+  }, []);
+
+  useEffect(() => {
+    if (location.hash === '#/routes') document.getElementById('routes-title')?.scrollIntoView();
   }, []);
 
   const names = new Map(maps.map((m) => [m.id, m.name]));
@@ -167,7 +171,7 @@ export function Home() {
         <h2 id="routes-title">Your routes</h2>
         <RecordBar activeOnly />
         <p className="muted">
-          Import a GPX file from another app or website to follow it on any of your maps. They work without a
+          Draw a route or import a GPX file, and follow it on any of your maps. They work without a
           connection{signedIn ? ' and sync to your other devices.' : '.'}
           {routes.length > 0 && maps.length === 0 && ' Save a map to see them on it.'}
         </p>
@@ -195,9 +199,19 @@ export function Home() {
             </li>
           ))}
         </ul>
-        <ImportRoutes />
-        {watch?.watches.length === 0 && routes.length > 0 && (
-          <p className="muted">To send routes to a Wear OS watch, <a href="#/account/watch">connect it to your account</a>.</p>
+        <div className="route-actions">
+          <a className="button" href="#/draw">Draw a route</a>
+          <ImportRoutes />
+        </div>
+        {watch?.watches.length === 0 && (
+          <p className="muted">Have a Wear OS watch? <a href="#/account/watch">Connect it</a> to send routes and maps there.</p>
+        )}
+        {watch && watch.watches.length > 0 && (
+          <p className="muted" role="status">
+            {watch.sent && isArea(watch.sent) && describeSent(watch.sent) && `${watch.sent.name}: ${describeSent(watch.sent)} `}
+            {routes.length === 0 && 'Import or draw a route to send it to your watch. '}
+            <a href="#/area">Send an area to your watch</a>
+          </p>
         )}
       </section>
 

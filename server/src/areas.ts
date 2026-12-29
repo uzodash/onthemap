@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
-import { TERRAIN_MAXZOOM, countTiles, type Area, type Box, type Pack } from './pack-lib.ts';
+import { TERRAIN_MAXZOOM, countTiles, readBox, type Area, type Box, type Pack } from './pack-lib.ts';
 
 /** About 250 MB, or 10,000 square kilometres in southern Europe. */
 export const MAX_TILES = 1000;
@@ -124,11 +124,8 @@ export async function areaRoutes(app: FastifyInstance, pool: Pool, dir: string, 
     },
   }, async (request, reply) => {
     const { id: user } = await signedIn(request);
-    const bbox = request.body.bbox.map((n) => Math.round(n * 1e5) / 1e5) as Box;
-    const [west, south, east, north] = bbox;
-    if (!(west >= -180 && west < east && east <= 180 && south >= -85 && south < north && north <= 85)) {
-      return reply.code(400).send({ message: 'This is not an area on the map' });
-    }
+    const bbox = readBox(request.body.bbox);
+    if (!bbox) return reply.code(400).send({ message: 'This is not an area on the map' });
     if (countTiles(bbox, TERRAIN_MAXZOOM) > MAX_TILES) {
       return reply.code(400).send({ message: 'This area is too big. Choose a smaller one.' });
     }

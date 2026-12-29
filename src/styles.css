@@ -144,8 +144,10 @@ input[type='color'] { padding: 0.25rem; max-width: 6rem; }
 .area-form { display: grid; gap: 0.4rem; padding: 0.4rem 1rem calc(0.6rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .area-form .inline-form { margin: 0; }
 .area-form h1 { text-align: left; }
+.area-form select { flex: 1 1 8rem; width: auto; min-width: 0; }
 
 /* Routes */
+.route-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.6rem; margin-top: 0.6rem; }
 .route-choice { display: flex; align-items: center; gap: 0.5rem; }
 .route-choice .choice { flex: 1; min-width: 0; }
 .route-choice .choice > span { min-width: 0; }

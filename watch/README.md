@@ -8,7 +8,7 @@ Wear OS has no web view, so this is a native app, separate from the one in `andr
 
 ## Sending routes
 
-Tap the left button on the watch to see a code, and enter it in onthemap under Account, Watch. From then on, routes have a "Send to watch" button. The server prepares a map of about 2 km around the route, and the watch fetches both over Wi-Fi the next time the app is open. After that it needs no connection. A new route replaces the one before it.
+Tap the left button on the watch to see a code, and enter it in onthemap under Account, Watch. From then on, routes have a "Send to watch" button. The server prepares a map of about 2 km around the route, and the watch fetches both over Wi-Fi the next time the app is open. After that it needs no connection. You can also send a map without a route, from "Choose your own area". What you send replaces what was there before.
 
 The watch talks to the server directly, so this needs neither Google services nor the phone nearby. Its token can only read what was sent to it, and stops working when you disconnect the watch on the account page.
 

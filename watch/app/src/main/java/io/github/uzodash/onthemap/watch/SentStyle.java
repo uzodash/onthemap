@@ -35,7 +35,9 @@ final class SentStyle {
         JSONObject sources = style.getJSONObject("sources");
         sources.getJSONObject("route-watch").put("data", feature("MultiLineString", lines, new JSONObject().put("name", name)));
         sources.getJSONObject("route-watch-points").put("data", new JSONObject().put("type", "FeatureCollection").put("features", points));
-        style.put("metadata", new JSONObject().put("view", bounds(lines, waypoints)));
+        // Set when only a map was sent.
+        JSONArray view = route.optJSONArray("view");
+        style.put("metadata", new JSONObject().put("view", view != null ? view : bounds(lines, waypoints)));
         return style.toString();
     }
 

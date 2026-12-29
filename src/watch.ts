@@ -28,6 +28,8 @@ export function useWatch(enabled: boolean) {
   return { state, refresh };
 }
 
+export const isArea = (sent: WatchState['sent']) => !!sent?.routeId.startsWith('area:');
+
 export async function sendToWatch(routeId: string) {
   // The server can only send what it has.
   if (!(await syncNow())) throw new Error('Not synced');

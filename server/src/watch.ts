@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { MAX_TILES } from './areas.ts';
-import { TERRAIN_MAXZOOM, countTiles, type Box, type Pack } from './pack-lib.ts';
+import { TERRAIN_MAXZOOM, countTiles, readBox, type Box, type Pack } from './pack-lib.ts';
 
 /** Around the route, in degrees of latitude: about 2 km. */
 const MARGIN = 0.02;
@@ -42,6 +42,9 @@ export function boxAround({ lines, waypoints }: Pick<StoredRoute, 'lines' | 'way
   return [fit(west - side, 180), fit(south - MARGIN, 85), fit(east + side, 180), fit(north + MARGIN, 85)];
 }
 
+/** Stands where a route's id would be, when only a map was sent. Also finds the same area again. */
+const areaKey = (box: Box) => `area:${box.join()}`;
+
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 const fail = (statusCode: number, message: string) => Object.assign(new Error(message), { statusCode });
 
@@ -65,7 +68,7 @@ const state = ({ id, routeId, name, areaStatus, pack, delivered }: Sent) => ({
 type SignedIn = (request: FastifyRequest) => Promise<{ id: string }>;
 
 /**
- * Sends a route with the map around it to a watch. The watch signs in with a short code, and its
+ * Sends a route with the map around it, or only a map, to a watch. The watch signs in with a short code, and its
  * token can only read what was sent to it.
  */
 export function watchRoutes(app: FastifyInstance, pool: Pool, signedIn: SignedIn, buildAreas: () => void) {
@@ -73,7 +76,7 @@ export function watchRoutes(app: FastifyInstance, pool: Pool, signedIn: SignedIn
 
   const sentBy = async (user: string) => {
     const { rows } = await pool.query<Sent>(
-      `SELECT s.id, s.route_id AS "routeId", r.data::json->>'name' AS name, a.status AS "areaStatus", a.pack, s.delivered
+      `SELECT s.id, s.route_id AS "routeId", CASE WHEN s.route_id LIKE 'area:%' THEN a.name ELSE r.data::json->>'name' END AS name, a.status AS "areaStatus", a.pack, s.delivered
        FROM watch_sends s LEFT JOIN routes r ON r.user_id = s.user_id AND r.id = s.route_id LEFT JOIN areas a ON a.id = s.area_id
        WHERE s.user_id = $1`, [user],
     );
@@ -113,13 +116,15 @@ export function watchRoutes(app: FastifyInstance, pool: Pool, signedIn: SignedIn
 
   app.get('/api/watch/route', async (request, reply) => {
     const user = await watchUser(request);
-    const { rows } = await pool.query<{ data: string }>(
-      `SELECT r.data FROM watch_sends s JOIN routes r ON r.user_id = s.user_id AND r.id = s.route_id
-       WHERE s.user_id = $1 AND r.data IS NOT NULL`, [user ?? null],
+    const { rows: [sent] } = await pool.query<{ key: string; data: string | null; name: string | null; bbox: Box }>(
+      `SELECT s.route_id AS key, r.data, a.name, a.bbox FROM watch_sends s
+       LEFT JOIN routes r ON r.user_id = s.user_id AND r.id = s.route_id LEFT JOIN areas a ON a.id = s.area_id
+       WHERE s.user_id = $1`, [user ?? null],
     );
-    if (!rows[0]) throw fail(404, 'Route not found');
-    const { name, lines, waypoints }: StoredRoute = JSON.parse(rows[0].data);
     reply.header('cache-control', 'no-store');
+    if (sent?.name && sent.key.startsWith('area:')) return { name: sent.name, lines: [], waypoints: [], view: sent.bbox };
+    if (!sent?.data) throw fail(404, 'Route not found');
+    const { name, lines, waypoints }: StoredRoute = JSON.parse(sent.data);
     return { name, lines: thin(lines), waypoints };
   });
 
@@ -154,11 +159,25 @@ export function watchRoutes(app: FastifyInstance, pool: Pool, signedIn: SignedIn
     return reply.code(204).send();
   });
 
-  app.post<{ Body: { routeId: string } }>('/api/watches/send', {
-    schema: { body: { type: 'object', additionalProperties: false, required: ['routeId'], properties: { routeId: { type: 'string', maxLength: 64 } } } },
+  const routeBody = {
+    type: 'object', additionalProperties: false, required: ['routeId'],
+    properties: { routeId: { type: 'string', maxLength: 64, not: { pattern: '^area:' } } },
+  };
+  const areaBody = {
+    type: 'object', additionalProperties: false, required: ['name', 'bbox'],
+    properties: {
+      name: { type: 'string', minLength: 1, maxLength: 80, pattern: '\\S' },
+      bbox: { type: 'array', minItems: 4, maxItems: 4, items: { type: 'number' } },
+    },
+  };
+  app.post<{ Body: { routeId: string } | { name: string; bbox: number[] } }>('/api/watches/send', {
+    schema: { body: { oneOf: [routeBody, areaBody] } },
   }, async (request, reply) => {
     const { id: user } = await signedIn(request);
-    const { routeId } = request.body;
+    const { body } = request;
+    const chosen = 'bbox' in body ? readBox(body.bbox) : undefined;
+    if ('bbox' in body && !chosen) throw fail(400, 'This is not an area on the map');
+    const key = 'routeId' in body ? body.routeId : areaKey(chosen!);
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -167,32 +186,34 @@ export function watchRoutes(app: FastifyInstance, pool: Pool, signedIn: SignedIn
         throw fail(409, 'Connect your watch on the account page first');
       }
       const { rows: [route] } = await client.query<{ data: string }>(
-        'SELECT data FROM routes WHERE user_id = $1 AND id = $2 AND data IS NOT NULL', [user, routeId],
+        'SELECT data FROM routes WHERE user_id = $1 AND id = $2 AND data IS NOT NULL', [user, key],
       );
-      if (!route) throw fail(404, 'This route is not on the server yet');
+      if (!chosen && !route) throw fail(404, 'This route is not on the server yet');
       const { rows: [before] } = await client.query<{ id: string }>(
         `SELECT id FROM areas WHERE user_id = $1 AND route_id = $2 AND status <> 'failed'
-           AND created_at > now() - make_interval(days => $3) ORDER BY created_at DESC LIMIT 1`, [user, routeId, REUSE_DAYS],
+           AND created_at > now() - make_interval(days => $3) ORDER BY created_at DESC LIMIT 1`, [user, key, REUSE_DAYS],
       );
       let area = before?.id;
+      // The same area may have a new name this time.
+      if (area && 'name' in body) await client.query('UPDATE areas SET name = $2 WHERE id = $1', [area, body.name.trim()]);
       if (!area) {
-        const data: StoredRoute = JSON.parse(route.data);
-        const box = boxAround(data);
+        const data: StoredRoute | undefined = route && JSON.parse(route.data);
+        const box = chosen ?? boxAround(data!);
         if (!box) throw fail(400, 'This route has no points');
-        if (countTiles(box, TERRAIN_MAXZOOM) > MAX_TILES) throw fail(400, 'This route is too long for one map on the watch. Split it into days.');
+        if (countTiles(box, TERRAIN_MAXZOOM) > MAX_TILES) throw fail(400, chosen ? 'This area is too big. Choose a smaller one.' : 'This route is too long for one map on the watch. Split it into days.');
         const { rows: [{ count }] } = await client.query<{ count: number }>(
           `SELECT count(*)::int AS count FROM areas WHERE user_id = $1 AND route_id IS NOT NULL AND created_at > now() - interval '1 day'`, [user],
         );
-        if (count >= MAX_PER_DAY) throw fail(400, `You can send ${MAX_PER_DAY} different routes a day. Try again tomorrow.`);
+        if (count >= MAX_PER_DAY) throw fail(400, `You can send ${MAX_PER_DAY} different routes or areas a day. Try again tomorrow.`);
         area = `area-${randomBytes(16).toString('hex')}`;
         await client.query('INSERT INTO areas (id, user_id, name, bbox, route_id) VALUES ($1, $2, $3, $4, $5)', [
-          area, user, data.name.slice(0, 80) || 'Route', JSON.stringify(box), routeId,
+          area, user, 'name' in body ? body.name.trim() : data!.name.slice(0, 80) || 'Route', JSON.stringify(box), key,
         ]);
       }
       await client.query(
         `INSERT INTO watch_sends (user_id, id, route_id, area_id) VALUES ($1, $2, $3, $4)
          ON CONFLICT (user_id) DO UPDATE SET id = excluded.id, route_id = excluded.route_id, area_id = excluded.area_id, delivered = false`,
-        [user, randomBytes(12).toString('hex'), routeId, area],
+        [user, randomBytes(12).toString('hex'), key, area],
       );
       await client.query('COMMIT');
     } catch (error) {

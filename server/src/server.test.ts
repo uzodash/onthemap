@@ -591,3 +591,19 @@ test('refuses routes too long for a watch, and notices deleted ones', () => with
   await server.inject({ method: 'DELETE', url: '/api/routes/gone', headers: user.headers });
   assert.equal((await server.inject({ url: '/api/watch', ...watch })).json().sent.status, 'expired');
 }));
+
+test('an area can be sent to a watch without a route', () => withAreas(fakeBuild, async (server) => {
+  const user = await newUser();
+  const { watch } = await pair(server, user);
+  const sendArea = (bbox: number[], name = 'Coast') =>
+    server.inject({ method: 'POST', url: '/api/watches/send', headers: user.headers, payload: { name, bbox } });
+  for (const bad of [[28, 43.3, 27.8, 43.1], [20, 40, 26, 44], [1, 2, 3]]) assert.equal((await sendArea(bad)).statusCode, 400, bad.join());
+  assert.equal((await sendRoute(server, user, 'area:1,2,3,4')).statusCode, 400);
+  assert.equal((await sendArea([27.8, 43.1, 28, 43.3])).statusCode, 201);
+  const sent = await readyOn(server, watch);
+  assert.deepEqual([sent.name, sent.pack.bbox], ['Coast', [27.8, 43.1, 28, 43.3]]);
+  assert.deepEqual((await server.inject({ url: '/api/watch/route', ...watch })).json(),
+    { name: 'Coast', lines: [], waypoints: [], view: [27.8, 43.1, 28, 43.3] });
+  assert.equal((await sendArea([27.8, 43.1, 28, 43.3])).json().pack.id, sent.pack.id, 'the same map is used again');
+  assert.deepEqual(await areasOf(server, user), []);
+}));

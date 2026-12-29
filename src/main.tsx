@@ -6,6 +6,7 @@ import { AreaPage } from './AreaPage';
 import { DEFAULT_VIEW, availablePresets, blankPreset } from './catalog';
 import { Customize } from './Customize';
 import { viewOf } from './coverage';
+import { DrawPage } from './DrawPage';
 import { Home } from './Home';
 import { startOpenedFiles } from './opened';
 import { OpenedNotice } from './OpenedNotice';
@@ -49,6 +50,7 @@ function App() {
 
   if (page === 'new' && id) return <NewMap key={hash} presetId={id} />;
   if (page === 'area') return <AreaPage />;
+  if (page === 'draw') return <DrawPage />;
   if (page === 'admin') return <AdminPage />;
   if (page === 'account') return <AccountPage />;
   if (page === 'reset' && id) return <ResetPassword key={id} token={id} />;
