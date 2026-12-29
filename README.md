@@ -15,7 +15,7 @@ npm run build    # type-check and build to dist/
 
 ## Routes
 
-Import GPX files on the start page or under Layers on a map. Tracks, planned routes and waypoints are drawn on every map, with the distance and, if the file has elevation, the climb. Routes are stored in the browser's IndexedDB on the device. They work offline, and sync between devices when you are signed in to a server. Which routes are shown is up to each device. Sharing a map doesn't share your routes.
+Import GPX files on the start page or under Layers on a map. Tracks, planned routes and waypoints are drawn on every map, with the distance and, if the file has elevation, the climb. You can also draw a route by tapping the map. If the server has a route finder and you are signed in, the line follows the paths between your taps. Routes are stored in the browser's IndexedDB on the device. They work offline, and sync between devices when you are signed in to a server. Which routes are shown is up to each device. Sharing a map doesn't share your routes.
 
 The Android app can also record where you go, with the screen off too. A small Android service writes the points to a file, so they survive if Android closes the app. Browsers can't do this. Any route can be exported as GPX. GPX files can also be opened or shared straight into the app from a file manager or email.
 

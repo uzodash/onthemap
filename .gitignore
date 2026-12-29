@@ -10,3 +10,4 @@ dist/
 .tools/
 public/packs/
 deploy/packs/
+deploy/path-data/

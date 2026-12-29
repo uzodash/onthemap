@@ -11,6 +11,7 @@ const app = await buildApp({
   signups: true,
   webDir: process.env.WEB_DIR,
   areas: { dir: process.env.AREAS_DIR ?? 'node_modules/.cache/areas', build: buildInProcess },
+  pathFinder: process.env.BROUTER_URL,
   // Shows the emails here instead of sending them.
   sendMail: async (mail) => console.log(`MAIL to ${mail.to}: ${mail.subject}\n${mail.text}`),
   packsDir: process.env.PACKS_DIR ?? '../public/packs',

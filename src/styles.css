@@ -15,6 +15,8 @@ h1, h2, p, ul, ol { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 h2, legend { font-size: 1rem; font-weight: 650; padding: 0; }
 a { color: var(--pine); }
+
+.warning { padding: 0.4rem 0.6rem; border-left: 4px solid #c77700; background: #fff4e0; color: #4a2d00; font-size: 0.875rem; }
 .muted { color: var(--muted); font-size: 0.875rem; }
 small { display: block; }
 

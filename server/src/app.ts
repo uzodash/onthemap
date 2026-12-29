@@ -8,6 +8,7 @@ import { MAX_TILES, areaRoutes } from './areas.ts';
 import { createAuth, migrate } from './auth.ts';
 import { NATIVE_ORIGINS, type Config } from './config.ts';
 import { mapRoutes } from './maps.ts';
+import { pathRoutes } from './paths.ts';
 import { routeRoutes } from './routes.ts';
 import { signupsOpen } from './settings.ts';
 import { sourceRoutes } from './sources.ts';
@@ -89,13 +90,14 @@ export async function buildApp(config: Config, options: { logger?: boolean } = {
     if (!(await signedIn(request)).admin) throw Object.assign(new Error('Only admins can do this'), { statusCode: 403 });
   });
 
+  if (config.pathFinder) pathRoutes(app, config.pathFinder, signedIn);
   if (config.areas) {
     const build = await areaRoutes(app, pool, resolve(config.areas.dir), config.areas.build, signedIn);
     watchRoutes(app, pool, signedIn, build);
   }
 
   app.get('/api/info', async () => {
-    return { signups: await signupsOpen(pool, config), passwordReset: !!config.sendMail, areas: config.areas ? { maxTiles: MAX_TILES } : undefined, watch: config.areas ? true : undefined };
+    return { signups: await signupsOpen(pool, config), passwordReset: !!config.sendMail, areas: config.areas ? { maxTiles: MAX_TILES } : undefined, watch: config.areas ? true : undefined, paths: config.pathFinder ? true : undefined };
   });
 
   const packDirs = [config.packsDir, config.areas?.dir].filter((dir) => dir !== undefined).map((dir) => resolve(dir));

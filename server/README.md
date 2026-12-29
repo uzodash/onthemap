@@ -42,6 +42,14 @@ docker compose exec app node src/make-admin.ts you@example.org
 
 **Areas people choose themselves:** signed-in people can pick an area on the map, and the server prepares it from the same free sources. It builds one area at a time, each at most about 250 MB, and five a day per account. Downloads stay on the server for 7 days, or less once all areas together pass 10 GB. Phones keep their copy. If an area fails, look in `docker compose logs app`. To build outside Docker, install the [pmtiles CLI](https://github.com/protomaps/go-pmtiles/releases) or set `PMTILES`, and set `AREAS_DIR` to a folder.
 
+**Following paths when drawing (optional):** [BRouter](https://github.com/abrensch/brouter) finds the way along OpenStreetMap's paths. It needs data in squares of 5 by 5 degrees, named after their south-west corner. These two cover Bulgaria, about 105 MB:
+
+```sh
+./get-paths.sh E20_N40 E25_N40
+```
+
+Then add `,paths` to `COMPOSE_PROFILES`, set `BROUTER_URL=http://brouter:17777` and run `docker compose up --detach`. To pick up newer paths, run the script again and then `docker compose restart brouter`. Where there is no data, routes are drawn straight.
+
 **Backups:** `docker compose exec db pg_dump -U onthemap onthemap > backup.sql`. Keep `.env` somewhere safe too.
 
 **Android app for your server:** set `VITE_SERVER_URL=https://your.domain` when running `npm run android`. The app then downloads packs from the server instead of carrying them.

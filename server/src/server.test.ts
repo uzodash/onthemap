@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -607,3 +609,51 @@ test('an area can be sent to a watch without a route', () => withAreas(fakeBuild
   assert.equal((await sendArea([27.8, 43.1, 28, 43.3])).json().pack.id, sent.pack.id, 'the same map is used again');
   assert.deepEqual(await areasOf(server, user), []);
 }));
+
+test('follows paths, and says where there are none', async () => {
+  let answer: { status?: number; body: unknown } = { body: '' };
+  const asked: URL[] = [];
+  const finder = createServer((req, res) => {
+    asked.push(new URL(req.url!, 'http://finder'));
+    res.writeHead(answer.status ?? 200).end(typeof answer.body === 'string' ? answer.body : JSON.stringify(answer.body));
+  });
+  await new Promise<void>((done) => finder.listen(0, '127.0.0.1', done));
+  const { port } = finder.address() as AddressInfo;
+  const server = await buildApp({ ...config, databaseUrl: database.url, pathFinder: `http://127.0.0.1:${port}` });
+  try {
+    const user = await newUser();
+    const find = (from: number[], to: number[], headers: Record<string, string> = user.headers) =>
+      server.inject({ method: 'POST', url: '/api/path', headers, payload: { from, to } });
+    const found = (line: number[][], tags: string) =>
+      ({ body: { features: [{ geometry: { coordinates: line }, properties: { messages: [['Longitude', 'WayTags'], ['1', tags]] } }] } });
+    const [a, b] = [[23.4, 41.76], [23.38, 41.79]];
+    const line = [[23.4001, 41.76, 2850], [23.39, 41.77, 2800], [23.38, 41.7901, 2760]];
+
+    assert.equal((await find(a, b, {})).statusCode, 401);
+    assert.equal(asked.length, 0);
+    answer = found(line, 'highway=path sac_scale=mountain_hiking');
+    assert.deepEqual((await find(a, b)).json(), { line, hard: false });
+    assert.equal(asked[0].searchParams.get('lonlats'), '23.4,41.76|23.38,41.79');
+    assert.match(asked[0].search, /&profile:SAC_scale_limit=6/, 'with a plain colon');
+    answer = found(line, 'highway=path sac_scale=alpine_hiking');
+    assert.equal((await find(a, b)).json().hard, true);
+    // The nearest path is kilometres away.
+    answer = found([[23.45, 41.76, 1], line[2]], '');
+    assert.deepEqual((await find(a, b)).json(), { line: null });
+    answer = { status: 400, body: 'datafile E0_N45.rd5 not found' };
+    assert.deepEqual((await find(a, b)).json(), { line: null });
+    answer = { status: 500, body: 'broken' };
+    assert.equal((await find(a, b)).statusCode, 502);
+
+    const before = asked.length;
+    assert.deepEqual((await find(a, [27.9, 43.2])).json(), { line: null }, 'too far apart');
+    assert.equal((await find(a, [200, 41])).statusCode, 400);
+    assert.equal((await find(a, [1])).statusCode, 400);
+    assert.equal(asked.length, before);
+    assert.equal((await server.inject({ url: '/api/info' })).json().paths, true);
+    assert.equal((await app.inject({ url: '/api/info' })).json().paths, undefined);
+  } finally {
+    await server.close();
+    finder.close();
+  }
+});

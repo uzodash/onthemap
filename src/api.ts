@@ -96,6 +96,8 @@ export interface ServerInfo {
   areas?: { maxTiles: number };
   /** Set when routes can be sent to a watch. */
   watch?: boolean;
+  /** Set when drawn routes can follow paths. */
+  paths?: boolean;
 }
 
 /** Resolves to undefined where the site is hosted without a server. */

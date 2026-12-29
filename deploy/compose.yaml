@@ -27,9 +27,21 @@ services:
       SIGNUPS: ${SIGNUPS:-open}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      BROUTER_URL: ${BROUTER_URL:-}
     volumes:
       - ./packs:/packs:ro
       - areas:/areas
+
+  # Optional: lets drawn routes follow paths. Run get-paths.sh first.
+  brouter:
+    image: ghcr.io/abrensch/brouter:v1.7.11
+    profiles: [paths]
+    restart: unless-stopped
+    environment:
+      MAXTHREADS: 4
+      JAVA_OPTS: -Xmx512M -DmaxRunningTime=6
+    volumes:
+      - ./path-data:/segments4:ro
 
   # Exactly one of the next two runs, chosen by COMPOSE_PROFILES in .env.
   # Each talks to the app directly: the app trusts one proxy to say who the client is.

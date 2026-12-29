@@ -14,6 +14,8 @@ export interface Config {
   packsDir?: string;
   /** For offline areas people choose themselves, or undefined to not offer that. */
   areas?: { dir: string; build: BuildArea };
+  /** Address of a BRouter server, or undefined to not offer following paths. */
+  pathFinder?: string;
   /** Undefined when no mail service is set up. Password reset is then not offered. */
   sendMail?: SendMail;
 }
@@ -39,6 +41,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     webDir: env.WEB_DIR,
     packsDir: env.PACKS_DIR,
     areas: env.AREAS_DIR ? { dir: env.AREAS_DIR, build: buildInProcess } : undefined,
+    pathFinder: env.BROUTER_URL?.replace(/\/+$/, '') || undefined,
     sendMail: mailKey && mailFrom ? resend(mailKey, mailFrom) : undefined,
   };
 }
